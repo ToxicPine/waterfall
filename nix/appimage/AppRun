@@ -3,47 +3,47 @@
 set -eu
 : "${APPDIR:?Run Waterfall through its AppImage}"
 
-target="$HOME/.local/bin/waterfall"
+target="${HOME}/.local/bin/waterfall"
 id=io.github.ToxicPine.Waterfall
-data=${XDG_DATA_HOME:-"$HOME/.local/share"}
+data=${XDG_DATA_HOME:-"${HOME}/.local/share"}
 export WATERFALL_APPIMAGE="${APPIMAGE:?Run Waterfall through its AppImage}"
-export WATERFALL_APPDIR="$APPDIR"
+export WATERFALL_APPDIR="${APPDIR}"
 unset WATERFALL_UPDATE_DIR
 
 # Keep ordinary launches portable. The installed launcher also identifies
 # notifications to GNOME Shell.
 if [ "$#" -eq 1 ] && { [ "$1" = --install ] || [ "$1" = --refresh ]; }; then
-    if [ "$1" = --refresh ] && [ "$APPIMAGE" != "$target" ]; then
+    if [ "$1" = --refresh ] && [ "${APPIMAGE}" != "${target}" ]; then
         echo "Only an installed Waterfall AppImage can refresh its launcher." >&2
         exit 1
     fi
-    if [ "$APPIMAGE" != "$target" ]; then
-        install -Dm755 "$APPIMAGE" "$target"
+    if [ "${APPIMAGE}" != "${target}" ]; then
+        install -Dm755 "${APPIMAGE}" "${target}"
     fi
-    install -Dm644 "$APPDIR/$id.png" "$data/icons/hicolor/256x256/apps/$id.png"
-    install -Dm644 "$APPDIR/$id.svg" "$data/icons/hicolor/scalable/apps/$id.svg"
-    install -Dm644 "$APPDIR/$id-symbolic.svg" "$data/icons/hicolor/scalable/apps/$id-symbolic.svg"
-    mkdir -p "$data/applications"
+    install -Dm644 "${APPDIR}/${id}.png" "${data}/icons/hicolor/256x256/apps/${id}.png"
+    install -Dm644 "${APPDIR}/${id}.svg" "${data}/icons/hicolor/scalable/apps/${id}.svg"
+    install -Dm644 "${APPDIR}/${id}-symbolic.svg" "${data}/icons/hicolor/scalable/apps/${id}-symbolic.svg"
+    mkdir -p "${data}/applications"
     # Quote the absolute path for Desktop Entry Exec, independent of PATH.
-    executable=$(printf '%s' "$target" | sed 's/\\/\\\\\\\\/g; s/["$`]/\\\\&/g; s/%/%%/g')
+    executable=$(printf '%s' "${target}" | sed 's/\\/\\\\\\\\/g; s/["$`]/\\\\&/g; s/%/%%/g')
     {
-        sed '/^Exec=/d' "$APPDIR/$id.desktop"
-        printf 'Exec="%s"' "$executable"
+        sed '/^Exec=/d' "${APPDIR}/${id}.desktop"
+        printf 'Exec="%s"' "${executable}"
         if [ -n "${APPIMAGE_EXTRACT_AND_RUN:-}" ]; then
             printf ' --appimage-extract-and-run'
         fi
         printf '\n'
-    } > "$data/applications/$id.desktop"
-    printf 'Installed Waterfall to %s\n' "$target"
+    } > "${data}/applications/${id}.desktop"
+    printf 'Installed Waterfall to %s\n' "${target}"
     if [ "$1" = --install ]; then
         set -- --install-gnome-extension
     else
         # Leave disabled or removed extensions alone. The interactive installer
         # would ask GNOME Shell to enable the overlay again.
-        for source in "$APPDIR"/extensions/*; do
-            dest="$data/gnome-shell/extensions/${source##*/}"
-            if [ -d "$dest" ]; then
-                install -m644 "$source"/* "$dest/"
+        for source in "${APPDIR}"/extensions/*; do
+            dest="${data}/gnome-shell/extensions/${source##*/}"
+            if [ -d "${dest}" ]; then
+                install -m644 "${source}"/* "${dest}/"
             fi
         done
         # Check that the new executable starts inside its mount namespace.
@@ -54,53 +54,53 @@ fi
 # Expose the bundled closure at its original paths. Keep the host store
 # visible too, so host programs (including the browser) can still start.
 launch() (
-    set -- -- "$APPDIR/entrypoint" "$@"
+    set -- -- "${APPDIR}/entrypoint" "$@"
     if [ -d /nix/store ]; then
-        set -- --overlay-src /nix/store --overlay-src "$APPDIR/nix/store" \
+        set -- --overlay-src /nix/store --overlay-src "${APPDIR}/nix/store" \
             --ro-overlay /nix/store "$@"
     else
-        set -- --ro-bind "$APPDIR/nix/store" /nix/store "$@"
+        set -- --ro-bind "${APPDIR}/nix/store" /nix/store "$@"
     fi
     for path in /*; do
-        case "$path" in
+        case "${path}" in
             /dev|/proc) continue ;;
             /nix) if [ ! -d /nix/store ]; then continue; fi ;;
         esac
-        set -- --bind-try "$path" "$path" "$@"
+        set -- --bind-try "${path}" "${path}" "$@"
     done
-    exec "$APPDIR/bwrap" --die-with-parent --proc /proc --dev-bind /dev /dev "$@"
+    exec "${APPDIR}/bwrap" --die-with-parent --proc /proc --dev-bind /dev /dev "$@"
 )
 
 # Keep the restart outside the old image's mount namespace. Only the managed
 # desktop launch can replace itself. A read-only copy stays usable as portable.
-if [ "$APPIMAGE" != "$target" ] || [ "$#" -ne 0 ] ||
-    ! stage=$(mktemp -d "$target.update.XXXXXXXX"); then
+if [ "${APPIMAGE}" != "${target}" ] || [ "$#" -ne 0 ] ||
+    ! stage=$(mktemp -d "${target}.update.XXXXXXXX"); then
     launch "$@"
     exit
 fi
-trap 'rm -rf "$stage"' EXIT
-if ! ln "$target" "$stage/previous"; then
+trap 'rm -rf "${stage}"' EXIT
+if ! ln "${target}" "${stage}/previous"; then
     launch
     exit
 fi
-export WATERFALL_UPDATE_DIR="$stage"
+export WATERFALL_UPDATE_DIR="${stage}"
 launch
 # Only an explicit Restart & Update promotes the verified download to restart.
-[ -x "$stage/restart" ] || exit 0
+[ -x "${stage}/restart" ] || exit 0
 # Leave a newer manual installation alone.
-[ "$target" -ef "$stage/previous" ] || exit 0
-mv -fT "$stage/previous" "$target.previous"
-mv -fT "$stage/restart" "$target"
+[ "${target}" -ef "${stage}/previous" ] || exit 0
+mv -fT "${stage}/previous" "${target}.previous"
+mv -fT "${stage}/restart" "${target}"
 unset WATERFALL_UPDATE_DIR WATERFALL_APPIMAGE WATERFALL_APPDIR APPDIR APPIMAGE ARGV0
 # The runtime consumes the launcher's extraction flag before calling AppRun.
-if grep -q ' --appimage-extract-and-run$' "$data/applications/$id.desktop" 2>/dev/null; then
+if grep -q ' --appimage-extract-and-run$' "${data}/applications/${id}.desktop" 2>/dev/null; then
     export APPIMAGE_EXTRACT_AND_RUN=1
 fi
-if ! "$target" --refresh; then
+if ! "${target}" --refresh; then
     echo "Waterfall update failed. Restoring the previous version." >&2
-    mv -fT "$target.previous" "$target"
-    "$target" --refresh
+    mv -fT "${target}.previous" "${target}"
+    "${target}" --refresh
 fi
-rm -rf "$stage"
+rm -rf "${stage}"
 trap - EXIT
-exec "$target"
+exec "${target}"
