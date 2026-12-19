@@ -505,55 +505,6 @@ fn source_selection_handles_standalone_and_combined_system_audio() {
     ));
 }
 
-#[test]
-fn mic_meter_throttles_suppresses_silence_and_zeros_immediately_on_mute() {
-    let mut meter = MicMeter::new();
-    let silent = [0i16; FRAME];
-    let noise_floor = [60i16; FRAME];
-    let soft = [800i16; FRAME];
-    let loud = [10_000i16; FRAME];
-
-    for _ in 0..16 {
-        assert_eq!(meter.push(&silent, false), None);
-        assert_eq!(meter.push(&noise_floor, false), None);
-    }
-
-    for _ in 0..3 {
-        assert_eq!(meter.push(&soft, false), None);
-    }
-    let soft_level = meter.push(&soft, false).expect("window flush emits speech");
-    assert!(soft_level > 0.2 && soft_level < 0.7, "soft={soft_level}");
-
-    for _ in 0..8 {
-        assert_eq!(meter.push(&soft, false), None);
-    }
-
-    for _ in 0..3 {
-        assert_eq!(meter.push(&loud, false), None);
-    }
-    let loud_level = meter.push(&loud, false).expect("louder speech emits");
-    assert!(
-        loud_level > soft_level && loud_level <= 1.0,
-        "loud={loud_level}"
-    );
-
-    for _ in 0..3 {
-        assert_eq!(meter.push(&silent, false), None);
-    }
-    assert_eq!(meter.push(&silent, false), Some(0.0));
-    for _ in 0..12 {
-        assert_eq!(meter.push(&silent, false), None);
-    }
-
-    for _ in 0..4 {
-        let _ = meter.push(&loud, false);
-    }
-    assert_eq!(meter.push(&loud, true), Some(0.0));
-    for _ in 0..12 {
-        assert_eq!(meter.push(&loud, true), None);
-    }
-}
-
 #[tokio::test]
 async fn linux_pacat_uses_selected_devices_and_falls_back_when_unplugged() -> Result<()> {
     use std::os::unix::fs::PermissionsExt;

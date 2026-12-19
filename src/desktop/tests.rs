@@ -179,7 +179,6 @@ fn run(id: u64) -> ActiveSession {
         id,
         phase: SessionPhase::Connecting,
         mic: Some(true),
-        level: 0.,
         ink: None,
         cancel: CancellationToken::new(),
         control: tokio::sync::mpsc::channel(1).0,

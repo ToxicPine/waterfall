@@ -3,7 +3,6 @@ use super::*;
 
 pub(super) struct DesktopWidgets {
     pages: gtk::Stack,
-    meter: gtk::LevelBar,
     actions: Vec<(Action, gio::SimpleAction)>,
     last: Option<Presentation>,
 }
@@ -37,19 +36,10 @@ impl Presentation {
 
 impl DesktopWidgets {
     pub fn new(model: &Desktop, sender: &ComponentSender<Desktop>) -> Self {
-        let meter = gtk::LevelBar::for_interval(0., 1.);
-        meter.set_margin_start(50);
-        meter.set_margin_end(136);
-        meter.set_valign(gtk::Align::End);
-        meter.set_margin_bottom(5);
-        meter.set_can_target(false);
-        let controls = gtk::Overlay::new();
-        controls.set_child(Some(model.pill.widget()));
-        controls.add_overlay(&meter);
         let pages = crossfade();
         pages.set_width_request(320);
         pages.add_named(model.account.widget(), Some("account"));
-        pages.add_named(&controls, Some("controls"));
+        pages.add_named(model.pill.widget(), Some("controls"));
         let busy = gtk::Spinner::builder()
             .spinning(true)
             .valign(gtk::Align::Center)
@@ -64,7 +54,6 @@ impl DesktopWidgets {
         model.window.add_css_class("waterfall");
         Self {
             pages,
-            meter,
             actions: model.bind(sender),
             last: None,
         }
@@ -72,13 +61,6 @@ impl DesktopWidgets {
 
     pub fn sync(&mut self, model: &Desktop) {
         let next = Presentation::new(model);
-        if let Some(run) = model.state.run()
-            && run.phase == SessionPhase::Live
-            && run.mic == Some(true)
-        {
-            self.meter.set_value(run.level);
-        }
-
         // A child's model can lag behind its input queue. Compare with the last
         // message sent so a rapid A → B → A transition always delivers both updates.
         let previous = self.last.replace(next);
@@ -89,8 +71,6 @@ impl DesktopWidgets {
             self.pages.set_visible_child_name(next.page);
         }
         if previous.is_none_or(|old| old.pill != next.pill) {
-            self.meter
-                .set_visible(next.pill.phase == Phase::Live && next.pill.mic == Some(true));
             model.pill.emit(next.pill);
         }
         if previous.is_none_or(|old| old.access.is_some() != next.access.is_some()) {

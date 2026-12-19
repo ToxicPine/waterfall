@@ -101,7 +101,6 @@ pub enum SessionEvent {
     Reply(String),
     Log(String),
     OverlayVisible(bool),
-    MicLevel(f32),
     Cleared,
 }
 
@@ -435,13 +434,6 @@ impl Session<'_> {
                 WorkerEvent::VoiceActivity => self.touch(),
                 WorkerEvent::IceState { state } => self.ice.lock().unwrap().record_state(state),
                 WorkerEvent::Stats { .. } => self.trace.record("stats", &packet),
-                WorkerEvent::MicLevel { level } => {
-                    self.notify(SessionEvent::MicLevel(if level.is_finite() {
-                        (level as f32).clamp(0., 1.)
-                    } else {
-                        0.
-                    }))
-                }
                 WorkerEvent::Log { message } => {
                     log(self.trace, &message);
                     self.notify(SessionEvent::Log(message));
