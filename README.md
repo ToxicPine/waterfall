@@ -4,8 +4,8 @@
 > As of December 2026, [Skydive is unavailable on ChatGPT Pro in the EEA, UK, and Switzerland](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows).
 > If you get `403 Forbidden` outside the US, connecting to a US VPN server may help.
 
-Waterfall is an unofficial Linux desktop client for OpenAI Skydive. Ask it to
-point something out, write a note on screen, or click and type in an app.
+Waterfall is an unofficial, GNOME-first client for OpenAI Skydive on Linux.
+Ask it to point something out, write a note on screen, or click and type in an app.
 While sharing, Skydive can see and control your desktop.
 
 ![Waterfall on GNOME with Oranges circled and labeled Citrus in screen ink](docs/images/controls.png)
@@ -18,10 +18,8 @@ screen ink, global shortcuts and window placement.
 
 ### AppImage + GNOME extension
 
-Check [Releases](https://github.com/ToxicPine/waterfall/releases) for the
-`.AppImage` matching `uname -m` (`x86_64` or `aarch64`). If there’s no
-release yet, use the Nix build command below. For a downloaded AppImage,
-run these commands in the download folder.
+Download the [latest AppImage](https://github.com/ToxicPine/waterfall/releases/latest)
+matching `uname -m` (`x86_64` or `aarch64`). In the download folder, run
 
 ```sh
 chmod +x Waterfall-*.AppImage
