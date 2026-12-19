@@ -296,6 +296,11 @@ impl Journal {
         }
         Ok(journal)
     }
+    pub(crate) fn snapshot_for_offer(&self) -> Option<Snapshot> {
+        // Sending a snapshot asks Skydive to restore history. Revision zero
+        // has no history, even if we kept the next task ID after a reset.
+        (self.snapshot.revision > 0).then(|| self.snapshot.clone())
+    }
     pub(crate) fn expect(&mut self, id: String) -> Result<()> {
         ensure!(!id.is_empty(), "Empty session ID in WebRTC answer");
         self.expected_session = Some(id);
@@ -308,7 +313,8 @@ impl Journal {
                 remote.id == *id,
                 "Skydive session did not match its WebRTC answer"
             );
-            if remote.state_revision != Some(self.snapshot.revision) {
+            // Fresh sessions can omit the revision. Restores must echo it.
+            if remote.state_revision.unwrap_or(0) != self.snapshot.revision {
                 let mismatch = Err(RevisionMismatch.into());
                 if let Some(path) = &self.path
                     && self.snapshot.revision > 0
@@ -384,7 +390,9 @@ impl Journal {
             }));
         }
         ensure!(
-            old.revision == m.base_revision && m.next_task_id >= old.next_task_id,
+            // Only an offered revision shares an allocation counter with the server.
+            old.revision == m.base_revision
+                && (old.revision == 0 || m.next_task_id >= old.next_task_id),
             "Task state revision or allocation conflict"
         );
         let mut next = old.clone();

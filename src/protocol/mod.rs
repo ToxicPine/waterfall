@@ -145,7 +145,7 @@ pub(crate) async fn signal(
             .filter(|_| !opts.allow_multiple)
             .as_deref(),
     )?;
-    session.state_snapshot = Some(journal.snapshot.clone());
+    session.state_snapshot = journal.snapshot_for_offer();
     trace.record("start", &json!({"ink":screen.ink}));
     let reply = http
         .post("https://chatgpt.com/realtime/sd")

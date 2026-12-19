@@ -61,6 +61,18 @@ fn label_hint_requires_x11_replies_and_ink() {
 }
 
 #[test]
+fn fresh_offer_omits_the_snapshot_field() {
+    let screen = Screen {
+        width: 1280,
+        height: 720,
+        ink: true,
+    };
+    let mut session = screen.session_with_bindings(&Options::default(), "", None, false);
+    session.state_snapshot = crate::tasks::Journal::default().snapshot_for_offer();
+    assert!(json!(session).get("state_snapshot").is_none());
+}
+
+#[test]
 fn negotiate_drawing_only_with_a_renderer() {
     let mut screen = Screen {
         width: 1280,

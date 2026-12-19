@@ -21,8 +21,10 @@ Live task compatibility and upstream queue cancellation remain unverified.
    shortcuts and drawing tools.
 3. Both SDP descriptions must include SCTP. If the answer echoes the
    transport type or channel ID, they must match the offer. Waterfall waits
-   for `session.created` to match the session ID and snapshot revision before
-   sending typed input. A failed handshake leaves the draft unsent.
+   for `session.created` to match the session ID before sending typed input.
+   Fresh sessions omit `state_snapshot` and accept a missing or zero
+   `state_revision`. A restored session requires the exact saved revision.
+   A failed handshake leaves the draft unsent.
 
 | Stream | Behavior |
 | --- | --- |

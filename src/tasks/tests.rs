@@ -13,6 +13,27 @@ fn apply(j: &mut Journal, value: &Value) -> Result<Commit> {
 }
 
 #[test]
+fn fresh_session_allows_an_omitted_revision_but_requires_the_right_identity() -> Result<()> {
+    let mut journal = Journal::default();
+    assert!(journal.snapshot_for_offer().is_none());
+    journal.expect("live".into())?;
+    assert!(journal.verify(None).is_err());
+    for (id, revision, valid) in [
+        ("live", None, true),
+        ("live", Some(0), true),
+        ("live", Some(1), false),
+        ("other", None, false),
+    ] {
+        let created = Created {
+            id: id.into(),
+            state_revision: revision,
+        };
+        assert_eq!(journal.verify(Some(&created)).is_ok(), valid);
+    }
+    Ok(())
+}
+
+#[test]
 fn only_a_verified_completed_checkpoint_can_be_restored() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let open = |account: &str| Journal::open(Some(dir.path()), Some(account));
@@ -33,6 +54,7 @@ fn only_a_verified_completed_checkpoint_can_be_restored() -> Result<()> {
     }
     assert!(open("other")?.snapshot.tasks().is_empty());
     let mut restored = open("first")?;
+    assert_eq!(restored.snapshot_for_offer().unwrap().revision(), 3);
     restored.expect("live".into())?;
     for (id, revision) in [("other", Some(3)), ("live", None), ("live", Some(2))] {
         assert!(
@@ -121,6 +143,23 @@ fn success_requires_explicit_evidence() -> Result<()> {
 }
 
 #[test]
+fn interrupted_work_does_not_constrain_a_fresh_servers_task_ids() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let open = || Journal::open(Some(dir.path()), Some("member"));
+    let mut active = mutation(0, "active");
+    active["next_task_id"] = json!(3);
+    let mut journal = open()?;
+    apply(&mut journal, &active)?;
+    assert!(apply(&mut journal, &mutation(1, "done")).is_err());
+
+    let mut fresh = open()?;
+    assert!(fresh.snapshot_for_offer().is_none());
+    apply(&mut fresh, &mutation(0, "done"))?;
+    assert_eq!(open()?.snapshot.revision, 1);
+    Ok(())
+}
+
+#[test]
 fn rejected_or_expired_history_keeps_only_the_allocation_counter() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let open = || Journal::open(Some(dir.path()), Some("member"));
@@ -138,6 +177,7 @@ fn rejected_or_expired_history_keeps_only_the_allocation_counter() -> Result<()>
     let fresh = open()?;
     assert_eq!(fresh.snapshot.revision, 0);
     assert_eq!(fresh.snapshot.next_task_id, 2);
+    assert!(fresh.snapshot_for_offer().is_none());
     assert!(fresh.snapshot.tasks.is_empty());
     let mut expired = mutation(1, "done");
     expired["upsert_items"] =
