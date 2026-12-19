@@ -1,6 +1,7 @@
 //! Wayland sessions use desktop portals or compositor-scoped devices.
 pub(crate) mod bindings;
 mod capture;
+mod frame;
 pub mod gnome;
 mod input;
 pub(crate) mod monitor;
@@ -107,11 +108,6 @@ pub(super) async fn open(opts: &Options, compositor: Compositor) -> Result<Opene
 
 async fn open_overlay(monitor: &Monitor, opts: &Options) -> Result<Renderer> {
     let scale = opts.loaded_config.ink_text_scale.unwrap_or(100);
-    if monitor.compositor == Compositor::GnomeWayland {
-        return Renderer::gnome_dbus(monitor.screen, monitor.logical_rect, scale)
-            .await
-            .context("Check that the Waterfall GNOME Shell extension is enabled");
-    }
     let make_ink = || {
         crate::ink::Ink::with_typewriter(
             monitor.screen.width,
@@ -120,6 +116,11 @@ async fn open_overlay(monitor: &Monitor, opts: &Options) -> Result<Renderer> {
         )
         .with_text_scale(scale)
     };
+    if monitor.compositor == Compositor::GnomeWayland {
+        return Renderer::gnome_dbus(make_ink(), monitor.logical_rect)
+            .await
+            .context("Check that the Waterfall GNOME Shell extension is enabled");
+    }
     if !monitor.outputs.is_empty() {
         return Renderer::wayland_outputs(monitor.views(), make_ink).await;
     }

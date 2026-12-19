@@ -14,11 +14,11 @@ use std::{
     fs::File,
     io::{ErrorKind, Write},
     os::fd::AsFd,
-    time::{Duration, Instant},
+    time::Instant,
 };
 
+use super::frame::FrameScratch;
 use anyhow::{Context as _, Result, ensure};
-use tiny_skia::{Color as SkiaColor, Pixmap};
 use tokio::{io::unix::AsyncFd, sync::mpsc};
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle,
@@ -55,7 +55,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 };
 
 use crate::{
-    ink::{Ink, PaintScratch, View, pixmap_to_bgra_in_place},
+    ink::{Ink, View, pixmap_to_bgra_in_place},
     renderer::Request,
 };
 
@@ -321,8 +321,6 @@ impl WaylandOutputs {
     }
 }
 
-const FRAME_INTERVAL: Duration = Duration::from_millis(25);
-
 pub struct Overlay {
     conn: Connection,
     queue: EventQueue<State>,
@@ -345,15 +343,6 @@ pub(super) fn capabilities() -> Result<super::route::Capabilities> {
     Ok(globals
         .contents()
         .with_list(super::route::Capabilities::from_globals))
-}
-
-fn next_animation_deadline(previous: Option<Instant>, now: Instant, end: Instant) -> Instant {
-    let step = match previous {
-        Some(deadline) if deadline > now => deadline.min(now + FRAME_INTERVAL),
-        Some(deadline) if deadline + FRAME_INTERVAL > now => deadline + FRAME_INTERVAL,
-        _ => now + FRAME_INTERVAL,
-    };
-    step.min(end).max(now + Duration::from_millis(1))
 }
 
 // Each wl_shm frame gets a fresh file. Leave transparent blocks sparse and
@@ -386,13 +375,6 @@ struct FrameSpec {
     view: Option<View>,
 }
 
-/// Retain buffers only while animating. Neither the frame nor the masked
-/// layer is authoritative after it has been copied into shared memory.
-struct FrameScratch {
-    pixels: Pixmap,
-    layers: PaintScratch,
-}
-
 fn render_frame(
     ink: &Ink,
     spec: FrameSpec,
@@ -410,19 +392,14 @@ fn render_frame(
         None => tempfile::tempfile_in(&crate::environment::get().temp_dir)?,
     };
     if visible && !ink.is_empty() {
-        let mut frame = match scratch.take() {
-            Some(mut frame) if frame.pixels.width() == width && frame.pixels.height() == height => {
-                frame.pixels.fill(SkiaColor::TRANSPARENT);
-                frame
-            }
-            _ => FrameScratch {
-                pixels: Pixmap::new(width, height).context("Failed to allocate overlay buffer")?,
-                layers: PaintScratch::default(),
-            },
-        };
-        let next_frame = ink
-            .paint_at(&mut frame.pixels, view, now, &mut frame.layers)?
-            .map(|end| next_animation_deadline(previous_deadline, now, end));
+        let (mut frame, next_frame) = FrameScratch::paint(
+            scratch.take(),
+            ink,
+            (width, height),
+            view,
+            previous_deadline,
+            now,
+        )?;
         pixmap_to_bgra_in_place(&mut frame.pixels);
         if next_frame.is_some() {
             write_animated_frame(&file, frame.pixels.data())?;
@@ -663,6 +640,7 @@ impl Overlay {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     #[test]
     fn output_matching_handles_name_exact_rect_and_size_fallback() {
@@ -781,34 +759,6 @@ mod tests {
         assert_eq!(shown.len(), 64 * 32 * 4);
         assert!(shown.iter().any(|&b| b != 0));
         Ok(())
-    }
-
-    #[test]
-    fn next_animation_deadline_paces_frames_and_clamps_to_settle() {
-        let t0 = Instant::now();
-        let end = t0 + Duration::from_millis(200);
-        let first = next_animation_deadline(None, t0, end);
-        assert_eq!(first, t0 + FRAME_INTERVAL);
-
-        // Drift-free stepping when waking slightly after deadline.
-        let second = next_animation_deadline(Some(first), first + Duration::from_millis(2), end);
-        assert_eq!(second, first + FRAME_INTERVAL);
-
-        // Long stall skips missed frames instead of bursting.
-        let stalled = t0 + Duration::from_millis(120);
-        assert_eq!(
-            next_animation_deadline(Some(first), stalled, end),
-            stalled + FRAME_INTERVAL
-        );
-
-        // Final tick clamps to exact settle instant, with a 1ms minimum floor.
-        let near = end - Duration::from_millis(10);
-        assert_eq!(next_animation_deadline(None, near, end), end);
-        let tiny = end - Duration::from_micros(200);
-        assert_eq!(
-            next_animation_deadline(None, tiny, end),
-            tiny + Duration::from_millis(1)
-        );
     }
 
     #[test]

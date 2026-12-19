@@ -981,7 +981,8 @@ fn typewriter_reveals_in_logical_order_for_ltr_rtl_bidi_and_combining() -> Resul
     let end = ltr.reveal_end(t0).expect("LTR reply should animate");
     let (start_frame, start_end) = pixels_at(&ltr, t0)?;
     assert_eq!(start_end, Some(end));
-    assert!(cyan_xs(&start_frame, 640).is_empty());
+    let first = cyan_xs(&start_frame, 640);
+    assert!(!first.is_empty());
 
     let settled = pixels(&ltr)?;
     let settled_xs = cyan_xs(&settled, 640);
@@ -990,7 +991,7 @@ fn typewriter_reveals_in_logical_order_for_ltr_rtl_bidi_and_combining() -> Resul
     let (early_frame, early_end) = pixels_at(&ltr, t0 + (end - t0) / 4)?;
     assert_eq!(early_end, Some(end));
     let early_xs = cyan_xs(&early_frame, 640);
-    assert!(!early_xs.is_empty());
+    assert!(early_xs.len() > first.len());
     assert!(*early_xs.iter().max().unwrap() < mid_x);
 
     let (done_frame, done_end) = pixels_at(&ltr, end)?;

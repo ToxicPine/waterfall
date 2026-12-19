@@ -423,9 +423,7 @@ impl<C: Connection> X11Overlay<C> {
                 let _ = reply.send(result);
             }
             Request::Typewriter(_, reply) => {
-                let _ = reply.send(Err(anyhow!(
-                    "Typewriter animation requires a Wayland layer-shell overlay"
-                )));
+                let _ = reply.send(Err(anyhow!("Ink text animation requires Wayland")));
             }
             Request::Reset(reply) => {
                 ink.reset();

@@ -17,6 +17,15 @@ impl Preferences {
                 .unwrap_or(0),
             move |cfg, i| cfg.bar_theme = themes[i],
         );
+        if compositor.is_wayland() {
+            self.switch(
+                &appearance,
+                tr("Animate Ink Text"),
+                cfg.typewriter.unwrap_or(false),
+                |c, v| c.typewriter = Some(v),
+            )
+            .set_subtitle(tr("Reveal replies one character at a time."));
+        }
         let g = group(
             &page,
             tr("Sharing"),
@@ -47,12 +56,6 @@ impl Preferences {
                 },
             );
         }
-        self.switch(
-            &g,
-            tr("Animate Replies"),
-            cfg.typewriter.unwrap_or(false),
-            |c, v| c.typewriter = Some(v),
-        );
         self.field(
             &g,
             tr("Monitor (focused, all, or output name)"),

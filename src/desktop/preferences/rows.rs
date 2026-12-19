@@ -132,7 +132,7 @@ impl Preferences {
         title: &str,
         value: bool,
         set: impl Fn(&mut ConfigFile, bool) + Clone + 'static,
-    ) {
+    ) -> adw::SwitchRow {
         let row = adw::SwitchRow::builder().title(title).active(value).build();
         group.add(&row);
         let sender = self.sender.clone();
@@ -150,6 +150,7 @@ impl Preferences {
                 Feedback::Switch(row.clone()),
             ));
         });
+        row
     }
 
     pub(super) fn field(

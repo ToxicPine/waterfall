@@ -11,7 +11,7 @@ use tokio::{
 };
 
 use crate::ink::{Ink, View};
-use crate::{backend::wayland::overlay::OutputTarget, ink::Tone, protocol::Screen};
+use crate::{backend::wayland::overlay::OutputTarget, ink::Tone};
 
 /// Keep safety events distinct from labels and confirmation prompts even when
 /// they have the same tone or an empty message.
@@ -215,11 +215,7 @@ impl Renderer {
         Ok(renderer)
     }
 
-    pub async fn gnome_dbus(
-        screen: Screen,
-        rect: Option<(i32, i32, u32, u32)>,
-        text_scale: u16,
-    ) -> Result<Self> {
+    pub async fn gnome_dbus(ink: Ink, rect: Option<(i32, i32, u32, u32)>) -> Result<Self> {
         let (renderer, requests) = Self::channel();
         let (started, ready) = oneshot::channel();
         let runtime = Handle::current();
@@ -227,7 +223,7 @@ impl Renderer {
             .name("gnome-overlay".into())
             .spawn(move || {
                 match runtime.block_on(crate::backend::wayland::gnome::GnomeOverlay::open(
-                    screen, rect, text_scale,
+                    ink, rect,
                 )) {
                     Ok(overlay) => {
                         if started.send(Ok(())).is_ok()

@@ -387,6 +387,10 @@ impl Ink {
         }
     }
 
+    pub(crate) fn dimensions(&self) -> (u32, u32) {
+        (self.canvas.width as u32, self.canvas.height as u32)
+    }
+
     pub(crate) fn with_text_scale(mut self, percent: u16) -> Self {
         self.canvas.text_scale = f64::from(percent) / 100.0;
         self

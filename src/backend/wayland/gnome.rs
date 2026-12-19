@@ -9,16 +9,20 @@ use std::{
     fs,
     os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use anyhow::{Context as _, Result, anyhow, ensure};
 use ashpd::zbus::Connection;
-use image::{ColorType, ImageEncoder, codecs::png::PngEncoder};
+use image::{
+    ColorType, ImageEncoder,
+    codecs::png::{CompressionType, FilterType, PngEncoder},
+};
 use tiny_skia::Pixmap;
 use tokio::{sync::mpsc, time::timeout};
 
-use crate::{ink::Ink, protocol::Screen, renderer::Request};
+use super::frame::FrameScratch;
+use crate::{ink::Ink, renderer::Request};
 
 pub const EXTENSION_UUID: &str = "waterfall@toxicpine.github.io";
 const DBUS_DEST: &str = "org.gnome.Shell";
@@ -172,10 +176,9 @@ pub async fn install_extension() -> Result<()> {
     Ok(())
 }
 
-// PNG consumes straight alpha. Consume the premultiplied pixmap so its
-// converted bytes can never be reused as a tiny-skia drawing surface.
-fn into_straight_rgba(pixels: Pixmap) -> Vec<u8> {
-    let mut bytes = pixels.take();
+// PNG expects straight alpha. The frame buffer is cleared before reuse.
+fn unpremultiply(pixels: &mut Pixmap) {
+    let bytes = pixels.data_mut();
     for [r, g, b, a] in bytes.as_chunks_mut::<4>().0 {
         match *a {
             0 => {
@@ -194,7 +197,27 @@ fn into_straight_rgba(pixels: Pixmap) -> Vec<u8> {
             }
         }
     }
-    bytes
+}
+
+fn paint_png(
+    file: impl std::io::Write,
+    ink: &Ink,
+    size: (u32, u32),
+    previous: Option<(Instant, FrameScratch)>,
+    now: Instant,
+) -> Result<Option<(Instant, FrameScratch)>> {
+    let (deadline, scratch) = previous.unzip();
+    let (mut frame, next) = FrameScratch::paint(scratch, ink, size, None, deadline, now)?;
+    unpremultiply(&mut frame.pixels);
+    // Most of the screen is transparent. Skip adaptive filtering on
+    // every frame and let deflate compress those empty runs.
+    PngEncoder::new_with_quality(file, CompressionType::Fast, FilterType::NoFilter).write_image(
+        frame.pixels.data(),
+        size.0,
+        size.1,
+        ColorType::Rgba8.into(),
+    )?;
+    Ok(next.map(|deadline| (deadline, frame)))
 }
 
 struct ShellTarget {
@@ -203,6 +226,7 @@ struct ShellTarget {
     height: u32,
     png_path: PathBuf,
     tmp_path: PathBuf,
+    animation: Option<(Instant, FrameScratch)>,
 }
 
 pub struct GnomeOverlay {
@@ -212,11 +236,7 @@ pub struct GnomeOverlay {
 }
 
 impl GnomeOverlay {
-    pub async fn open(
-        screen: Screen,
-        rect: Option<(i32, i32, u32, u32)>,
-        text_scale: u16,
-    ) -> Result<Self> {
+    pub async fn open(ink: Ink, rect: Option<(i32, i32, u32, u32)>) -> Result<Self> {
         let conn = Connection::session()
             .await
             .map_err(|e| anyhow!("D-Bus session unavailable: {e}"))?;
@@ -257,26 +277,28 @@ impl GnomeOverlay {
         let (render_w, render_h) = if w > 0 && h > 0 {
             (w, h)
         } else {
-            (screen.width, screen.height)
+            ink.dimensions()
         };
-        let target = ShellTarget {
+        let mut target = ShellTarget {
             conn,
             width: render_w.clamp(1, 8192),
             height: render_h.clamp(1, 8192),
             png_path,
             tmp_path,
+            animation: None,
         };
         target.clear_remote().await?;
         Ok(Self {
             target,
-            ink: Ink::new(screen.width, screen.height).with_text_scale(text_scale),
+            ink,
             visible: true,
         })
     }
 }
 
 impl ShellTarget {
-    async fn clear_remote(&self) -> Result<()> {
+    async fn clear_remote(&mut self) -> Result<()> {
+        self.animation = None;
         let _ = fs::remove_file(&self.png_path);
         let _ = fs::remove_file(&self.tmp_path);
         self.conn
@@ -286,28 +308,23 @@ impl ShellTarget {
         Ok(())
     }
 
-    async fn redraw(&self, ink: &Ink) -> Result<()> {
+    async fn redraw(&mut self, ink: &Ink) -> Result<()> {
         if ink.is_empty() {
             return self.clear_remote().await;
         }
-        let mut pixmap =
-            Pixmap::new(self.width, self.height).context("Failed to allocate overlay buffer")?;
-        ink.paint(&mut pixmap)?;
-        let rgba = into_straight_rgba(pixmap);
-        {
-            let mut file = fs::OpenOptions::new()
-                .create(true)
-                .write(true)
-                .truncate(true)
-                .mode(0o600)
-                .open(&self.tmp_path)?;
-            PngEncoder::new(&mut file).write_image(
-                &rgba,
-                self.width,
-                self.height,
-                ColorType::Rgba8.into(),
-            )?;
-        }
+        let file = fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&self.tmp_path)?;
+        let animation = paint_png(
+            file,
+            ink,
+            (self.width, self.height),
+            self.animation.take(),
+            Instant::now(),
+        )?;
         fs::rename(&self.tmp_path, &self.png_path)?;
         let path_str = self
             .png_path
@@ -323,13 +340,40 @@ impl ShellTarget {
             )
             .await
             .map_err(|e| anyhow!("GNOME overlay SetPng failed: {e}"))?;
+        self.animation = animation;
         Ok(())
     }
 }
 
 impl GnomeOverlay {
     pub(crate) async fn run(mut self, mut requests: mpsc::Receiver<Request>) -> Result<()> {
-        while let Some(request) = requests.recv().await {
+        let result = self.serve(&mut requests).await;
+        let cleared = self
+            .target
+            .clear_remote()
+            .await
+            .context("Clearing GNOME overlay");
+        result.and(cleared)
+    }
+
+    async fn serve(&mut self, requests: &mut mpsc::Receiver<Request>) -> Result<()> {
+        loop {
+            // Wait without polling when idle. Never queue old frames behind a
+            // slow Shell or make stop, clear or hide wait for the full reveal.
+            let request = if let Some((deadline, _)) = &self.target.animation {
+                match tokio::time::timeout_at((*deadline).into(), requests.recv()).await {
+                    Ok(request) => request,
+                    Err(_) => {
+                        self.target.redraw(&self.ink).await?;
+                        continue;
+                    }
+                }
+            } else {
+                requests.recv().await
+            };
+            let Some(request) = request else {
+                return Ok(());
+            };
             match request {
                 Request::Apply(cmd, reply) => {
                     let res = match self.ink.apply(&cmd) {
@@ -361,10 +405,14 @@ impl GnomeOverlay {
                     }
                     let _ = reply.send(res);
                 }
-                Request::Typewriter(_, reply) => {
-                    let _ = reply.send(Err(anyhow!(
-                        "Typewriter animation requires a Wayland layer-shell overlay"
-                    )));
+                Request::Typewriter(enabled, reply) => {
+                    self.ink.set_typewriter(enabled);
+                    let result = if !enabled && self.target.animation.is_some() {
+                        self.target.redraw(&self.ink).await
+                    } else {
+                        Ok(())
+                    };
+                    let _ = reply.send(result);
                 }
                 Request::Reset(reply) => {
                     self.ink.reset();
@@ -373,10 +421,6 @@ impl GnomeOverlay {
                 }
             }
         }
-        self.target
-            .clear_remote()
-            .await
-            .context("Clearing GNOME overlay")
     }
 }
 
@@ -440,12 +484,53 @@ mod tests {
     }
 
     #[test]
+    fn gnome_reveals_text_and_stops_scheduling_when_finished_or_disabled() -> Result<()> {
+        let start = Instant::now();
+        let reply = serde_json::json!({
+            "type": "text1", "points": [[55, 30]], "text": "Citrus", "color": "cyan"
+        });
+        let render = |ink: &Ink, previous, now| -> Result<_> {
+            let mut png = Vec::new();
+            let next = paint_png(&mut png, ink, (360, 140), previous, now)?;
+            Ok((png, next))
+        };
+        let mut ink = Ink::new(360, 140);
+        ink.apply_at(&reply, start)?;
+        let (complete, idle) = render(&ink, None, start)?;
+        assert!(idle.is_none());
+
+        ink.reset();
+        ink.set_typewriter(true);
+        ink.apply_at(&reply, start)?;
+        let end = ink.reveal_end(start).expect("a short label should animate");
+        let (first, next) = render(&ink, None, start)?;
+        let deadline = next.as_ref().unwrap().0;
+        assert!(start < deadline && deadline < end);
+        let (middle, next) = render(&ink, next, start + (end - start) / 2)?;
+        assert!(first != middle && middle != complete && next.is_some());
+        let (last, idle) = render(&ink, next, end)?;
+        assert!(last == complete && idle.is_none());
+
+        ink.apply_at(&reply, end)?;
+        let (_, next) = render(&ink, None, end)?;
+        assert!(next.is_some());
+        ink.set_typewriter(false);
+        let (finished, idle) = render(&ink, next, end)?;
+        assert!(finished == complete && idle.is_none());
+        ink.set_typewriter(true);
+        let (unchanged, idle) = render(&ink, None, end)?;
+        assert!(unchanged == complete && idle.is_none());
+        Ok(())
+    }
+
+    #[test]
     fn premultiplied_rgba_unpremultiplies_to_straight_rgba() {
         // Transparent, opaque (R=30, G=20, B=10, A=255), half-alpha cyan (R=0, G=128, B=128, A=128)
         let premul = [0, 0, 0, 0, 30, 20, 10, 255, 0, 128, 128, 128];
         let mut pixels = Pixmap::new(3, 1).unwrap();
         pixels.data_mut().copy_from_slice(&premul);
-        let rgba = into_straight_rgba(pixels);
+        unpremultiply(&mut pixels);
+        let rgba = pixels.data();
         assert_eq!(&rgba[0..4], &[0, 0, 0, 0]);
         assert_eq!(&rgba[4..8], &[30, 20, 10, 255]);
         assert_eq!(&rgba[8..12], &[0, 255, 255, 128]);

@@ -3,7 +3,9 @@
 use super::text::{LineReveal, ShapedLine};
 use std::time::{Duration, Instant};
 
-const CHARS_PER_SECOND: f64 = 90.0;
+// About one shaped cluster per frame for short labels. Longer replies
+// accelerate to fit the same two-second budget.
+const CHARS_PER_SECOND: f64 = 40.0;
 const MAX_REVEAL: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, Debug)]
@@ -91,7 +93,7 @@ impl Reveal {
         if now >= schedule.end {
             return LineReveal::All;
         }
-        if now <= schedule.start {
+        if now < schedule.start {
             return LineReveal::None;
         }
         if clusters.is_empty() {
@@ -106,13 +108,8 @@ impl Reveal {
         }
         let elapsed = now.saturating_duration_since(schedule.start).as_secs_f64();
         let progress = (elapsed / total).clamp(0.0, 1.0);
-        let visible = (progress * clusters.len() as f64).floor() as usize;
-        if visible == 0 {
-            LineReveal::None
-        } else if visible >= clusters.len() {
-            LineReveal::All
-        } else {
-            LineReveal::UpToStart(clusters[visible - 1])
-        }
+        // Paint the first cluster with the card so it never flashes empty.
+        let index = (progress * (clusters.len() - 1) as f64).floor() as usize;
+        LineReveal::UpToStart(clusters[index])
     }
 }

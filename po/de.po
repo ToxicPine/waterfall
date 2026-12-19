@@ -486,8 +486,11 @@ msgstr "Beim Start verbinden"
 msgid "Overlay Ink"
 msgstr "Bildschirmmarkierungen"
 
-msgid "Animate Replies"
-msgstr "Antworten animieren"
+msgid "Animate Ink Text"
+msgstr "Text der Einblendungen animieren"
+
+msgid "Reveal replies one character at a time."
+msgstr "Antworten Zeichen für Zeichen einblenden."
 
 msgid "Monitor (focused, all, or output name)"
 msgstr "Bildschirm (focused, all oder Ausgabename)"
