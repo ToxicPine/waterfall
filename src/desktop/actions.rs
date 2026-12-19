@@ -197,7 +197,6 @@ impl Desktop {
                         return Err(e);
                     }
                     run.mic = Some(!on);
-                    run.level = 0.;
                     tracing::info!(session = self.serial, muted = on, "microphone changed");
                 } else {
                     self.mic = !self.mic;

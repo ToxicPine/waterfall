@@ -71,91 +71,6 @@ fn peak(pcm: &[i16]) -> u64 {
         .unwrap_or_default()
 }
 
-/// Throttled speech-level meter emitting normalized `0.0..=1.0` levels at ~12.5 Hz
-/// while suppressing silence, mute, and negligible changes.
-struct MicMeter {
-    frames_per_emit: usize,
-    frames: usize,
-    window_max: f32,
-    last_emitted: f32,
-}
-
-impl MicMeter {
-    /// 4 x 20 ms Opus frames = 80 ms (~12.5 Hz).
-    const FRAMES_PER_EMIT: usize = 4;
-    const MIN_DB: f32 = -50.0;
-    const MAX_DB: f32 = -6.0;
-    const MIN_DELTA: f32 = 0.03;
-
-    fn new() -> Self {
-        Self {
-            frames_per_emit: Self::FRAMES_PER_EMIT,
-            frames: 0,
-            window_max: 0.0,
-            last_emitted: 0.0,
-        }
-    }
-
-    fn normalized_rms(pcm: &[i16]) -> f32 {
-        if pcm.is_empty() {
-            return 0.0;
-        }
-        let sum_sq: f64 = pcm
-            .iter()
-            .map(|&s| {
-                let v = f64::from(s) / 32768.0;
-                v * v
-            })
-            .sum();
-        let rms = (sum_sq / pcm.len() as f64).sqrt() as f32;
-        if !rms.is_finite() || rms <= 0.0 {
-            return 0.0;
-        }
-        let db = 20.0 * rms.log10();
-        if db <= Self::MIN_DB {
-            return 0.0;
-        }
-        let raw = ((db - Self::MIN_DB) / (Self::MAX_DB - Self::MIN_DB)).clamp(0.0, 1.0);
-        (raw * 100.0).round() / 100.0
-    }
-
-    fn json_level(level: f32) -> f64 {
-        (f64::from(level) * 100.0).round() / 100.0
-    }
-
-    fn push(&mut self, pcm: &[i16], muted: bool) -> Option<f32> {
-        if muted {
-            self.frames = 0;
-            self.window_max = 0.0;
-            if self.last_emitted > 0.0 {
-                self.last_emitted = 0.0;
-                return Some(0.0);
-            }
-            return None;
-        }
-        self.window_max = self.window_max.max(Self::normalized_rms(pcm));
-        self.frames += 1;
-        if self.frames < self.frames_per_emit {
-            return None;
-        }
-        let emit_level = self.window_max;
-        self.frames = 0;
-        self.window_max = 0.0;
-        if emit_level == 0.0 {
-            if self.last_emitted > 0.0 {
-                self.last_emitted = 0.0;
-                return Some(0.0);
-            }
-            return None;
-        }
-        if self.last_emitted == 0.0 || (emit_level - self.last_emitted).abs() >= Self::MIN_DELTA {
-            self.last_emitted = emit_level;
-            return Some(emit_level);
-        }
-        None
-    }
-}
-
 async fn pulse(stream: PulseStream, device: Option<&str>) -> Result<Child> {
     stream.open(device, 48_000, 60, "waterfall").await
 }
@@ -521,9 +436,7 @@ impl Source {
 
         let mic_source = matches!(self, Self::Mic | Self::MicPriority);
 
-        let mut mic_meter = MicMeter::new();
         // MicPriority already runs the detector before mixing in desktop audio.
-
         let mut voice =
             (matches!(self, Self::Mic) && stats.report_voice).then(Box::<SpeechDetector>::default);
         loop {
@@ -541,12 +454,6 @@ impl Source {
                     if muted {
                         pcm.fill(0);
                     }
-                    if mic_source && let Some(level) = mic_meter.push(&pcm, muted) {
-                        send(WorkerEvent::MicLevel {
-                            level: MicMeter::json_level(level),
-                        });
-                    }
-
                     if let Some((monitor, selector)) = &mut priority {
                         pcm = selector.select(pcm, monitor.frame()?, stats.report_voice && !muted);
                     } else if let Some(voice) = &mut voice {

@@ -574,9 +574,6 @@ async fn idle_timeout_restarts_only_for_session_activity() -> Result<()> {
             rx_samples: 0,
         })
         .await?;
-    peer.incoming
-        .send(WorkerEvent::MicLevel { level: 0.2 })
-        .await?;
     receive(&peer, json!({"type":"telemetry.frame"})).await?;
     receive(
         &peer,
@@ -730,49 +727,6 @@ async fn control_channel_toggles_overlay_visibility_and_reports_errors() -> Resu
         obs_rx.try_recv()?,
         SessionEvent::Failure(error) if error.root_cause().to_string().contains("No desktop overlay available")
     ));
-    Ok(())
-}
-
-#[tokio::test]
-async fn mic_level_events_notify_observer_without_trace_entries() -> Result<()> {
-    let dir = tempfile::tempdir()?;
-    let trace_path = dir.path().join("trace.jsonl");
-    let opts = Options::default();
-    let trace = Trace::open(Some(&trace_path))?;
-    let backend = Backend::fixture();
-    let (session, events, peer) = pair(&opts, &trace, &backend.capture);
-    let (obs_tx, mut obs_rx) = mpsc::unbounded_channel();
-    let session = session.with_observer(obs_tx);
-
-    peer.incoming
-        .send(WorkerEvent::MicLevel { level: 0.42 })
-        .await?;
-    peer.incoming
-        .send(WorkerEvent::MicLevel { level: 1.75 })
-        .await?;
-    peer.incoming
-        .send(WorkerEvent::MicLevel { level: -0.5 })
-        .await?;
-    peer.incoming
-        .send(WorkerEvent::MicLevel { level: 0.0 })
-        .await?;
-    drop(peer);
-
-    let (cmd_tx, _cmd_rx) = mpsc::channel(1);
-    session.receive(events, cmd_tx, Journal::default()).await?;
-
-    let mut levels = Vec::new();
-    while let Ok(ev) = obs_rx.try_recv() {
-        if let SessionEvent::MicLevel(level) = ev {
-            levels.push(level);
-        }
-    }
-    assert_eq!(levels.len(), 4);
-    assert!((levels[0] - 0.42).abs() < 1e-6);
-    assert_eq!(levels[1], 1.0);
-    assert_eq!(levels[2], 0.0);
-    assert_eq!(levels[3], 0.0);
-    assert_eq!(std::fs::read_to_string(&trace_path)?, "");
     Ok(())
 }
 

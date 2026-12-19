@@ -48,9 +48,6 @@ pub enum WorkerEvent {
         raw: String,
     },
     VoiceActivity,
-    MicLevel {
-        level: f64,
-    },
     Stats {
         #[serde(rename = "final")]
         done: bool,

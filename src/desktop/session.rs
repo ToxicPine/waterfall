@@ -14,7 +14,6 @@ pub(super) enum SessionPhase {
 pub(super) struct ActiveSession {
     pub phase: SessionPhase,
     pub mic: Option<bool>,
-    pub level: f64,
     pub ink: Option<bool>,
     pub id: u64,
     pub cancel: CancellationToken,
@@ -112,7 +111,6 @@ impl ActiveSession {
         Self {
             phase: SessionPhase::Connecting,
             mic,
-            level: 0.,
             ink: None,
             id,
             cancel,
@@ -261,7 +259,6 @@ impl Desktop {
                 }
             }
             SessionEvent::Connected => {}
-            SessionEvent::MicLevel(level) => run.level = f64::from(level.clamp(0., 1.)),
             SessionEvent::OverlayVisible(visible) => {
                 run.ink = Some(visible);
             }
