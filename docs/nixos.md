@@ -1,10 +1,10 @@
 # Waterfall on NixOS
 
-Use a GitHub SSH key with access to the private repository. Add this input
-to your flake and include `waterfall` in the arguments to `outputs`.
+Add this input to your flake and include `waterfall` in the arguments to
+`outputs`.
 
 ```nix
-inputs.waterfall.url = "git+ssh://git@github.com/ToxicPine/waterfall.git?ref=main";
+inputs.waterfall.url = "github:ToxicPine/waterfall";
 ```
 
 Include the module in your host’s `nixosSystem` modules list.
@@ -36,7 +36,7 @@ read the Nix store.
 ## GNOME Shell
 
 Both extension options default to false. The extension provides global
-shortcuts, command window placement and click-through ink. After installing,
+shortcuts, window placement and click-through ink. After installing,
 log out and back in. `enableByDefault` supplies an unlocked dconf default.
 If you already manage enabled extensions, add `waterfall@toxicpine.github.io`
 to your list or enable Waterfall in Extensions. Check for a per-user copy
@@ -48,12 +48,30 @@ shadowing the system version with
 | Connect or stop | Ctrl+Shift+Space | Super+Shift+G |
 | Force Stop | Esc twice | Super+Shift+X |
 | Mute or unmute | Ctrl+M | Super+Shift+M |
-| Type a command | Ctrl+L | Super+Shift+K by default |
+| Type a command while sharing | Ctrl+L | Super+Shift+K by default |
 | Preferences | Ctrl+, | Super+Shift+, |
 | Show controls | Ctrl+H | Super+Shift+F |
 
-Enter submits a command. Shift+Enter inserts a newline. Hiding controls
-with Ctrl+W leaves sharing active.
+The controls open at the top center of the current monitor. Drag them to
+move them. Hiding the controls with Ctrl+W leaves sharing active.
+
+When the controls show **Sharing**, open the command editor and press Enter
+to send a request. Shift+Enter inserts a newline. Ctrl+W in the editor keeps
+your draft for this session. If sharing ends first, choose **Copy prompt**
+in the notification. Only the latest unsent prompt is held in memory.
+Changing accounts or quitting clears it.
+
+**Preferences → General → Ink Text Scale** adjusts Skydive’s on-screen
+text after reconnecting. The default is 100%. Set `ink_text_scale = 125`
+for 25% larger text. Values from 50 to 200 apply to both requested sizes
+and the fallback size. Pen widths stay the same.
+
+### Model speed
+
+If you know the model ID for a speed offered to your account, enter it in
+**Preferences → Agent → Model ID** and reconnect. Clear the field or set `model = ""` in TOML to
+restore the service default. Waterfall doesn’t fetch the [speed options](protocol.md#connection)
+for your account. **Reasoning Effort** is a separate setting.
 
 ## Sign-in and desktop access
 
@@ -76,7 +94,8 @@ Keep the code private. Cancel closes the chooser. Esc stops pending sign-in.
 
 **Ready** means desktop capabilities were detected. Connecting can still
 prompt for approval. GNOME Wayland requires the ScreenCast and RemoteDesktop
-portals with pointer and keyboard access. X11 requires XTEST. **No Access**
+portals with pointer and keyboard access. Turn on **Allow Remote Interaction**
+before clicking **Share**. X11 requires XTEST. **No Access**
 blocks shortcuts, wake words and external starts. Restore access and retry
 from the pill.
 
@@ -91,8 +110,10 @@ The module validates nonempty `settings` with `waterfall --check-config` and
 installs them in `/etc/xdg/waterfall/config.toml`. Waterfall reads the first
 matching file in `XDG_CONFIG_DIRS`. Personal preferences in
 `$XDG_CONFIG_HOME/waterfall/config.toml` override individual defaults.
-An explicit `--config FILE` bypasses both locations. Check a personal file
-offline with `waterfall --check-config ~/.config/waterfall/config.toml`.
+Preferences writes these personal overrides and leaves system defaults intact.
+An explicit `--config FILE` directs both reads and writes to that file instead.
+Saving rewrites the TOML, so comments and formatting can change.
+Check a personal file offline with `waterfall --check-config ~/.config/waterfall/config.toml`.
 
 Restart Waterfall after changing configuration files or launch variables.
 Reconnecting checks live devices and saved accounts again. Only the desktop
