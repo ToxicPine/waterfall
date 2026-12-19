@@ -20,6 +20,15 @@ impl Preferences {
             let _ = sender.output(SettingsEvent::ClearContext(r.is_active()));
         });
         let g = group(&page, tr("Responses"), "");
+        self.field(
+            &g,
+            tr("Model ID (blank for default)"),
+            cfg.model.as_deref().unwrap_or_default(),
+            |cfg, id| {
+                cfg.model = Some(id.to_owned());
+                Ok(())
+            },
+        );
         use ReasoningEffort::{High, Low, Medium, Xlow};
         let efforts = [ReasoningEffort::None, Xlow, Low, Medium, High];
         self.choice(

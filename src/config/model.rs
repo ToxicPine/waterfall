@@ -89,6 +89,7 @@ settings_table! {
         pub auto_connect: Option<bool>,
         pub play_audio: Option<bool>,
         pub speaker_device: Option<String>,
+        pub model: Option<String>,
         pub reasoning_effort: Option<ReasoningEffort>,
         pub fps: Option<f64>,
         pub timeout: Option<f64>,
@@ -143,6 +144,16 @@ impl ConfigFile {
     }
 
     pub fn validate(&self) -> Result<()> {
+        // A blank override restores server selection even over a system default.
+        if let Some(model) = self.model.as_deref().filter(|s| !s.is_empty())
+            && !(model.len() <= 256
+                && model.as_bytes()[0].is_ascii_alphanumeric()
+                && model
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._:-".contains(&b)))
+        {
+            return Err(anyhow::anyhow!("Invalid Skydive model ID")).context(InvalidField("model"));
+        }
         if let Some(percent) = self.ink_text_scale
             && !(50..=200).contains(&percent)
         {

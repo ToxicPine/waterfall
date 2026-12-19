@@ -24,7 +24,13 @@ Live task compatibility and upstream queue cancellation remain unverified.
    for `session.created` to match the session ID before sending typed input.
    Fresh sessions omit `state_snapshot` and accept a missing or zero
    `state_revision`. A restored session requires the exact saved revision.
-   A failed handshake leaves the draft unsent.
+   The command editor remains disabled until the handshake succeeds.
+
+Skydive 26.1217.1002610 reads speed choices from the account’s
+`skydive-models` configuration. Each option has an ID (such as `fast` or
+`ultrafast`), a label and a separate `model` value. Waterfall sends that
+value as `session.model` when configured. Leaving it blank omits the field.
+Reasoning effort uses `session.computer.reasoning_effort` independently.
 
 | Stream | Behavior |
 | --- | --- |

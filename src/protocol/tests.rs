@@ -73,6 +73,24 @@ fn fresh_offer_omits_the_snapshot_field() {
 }
 
 #[test]
+fn model_selection_is_optional_and_independent_of_reasoning() {
+    let screen = Screen {
+        width: 1280,
+        height: 720,
+        ink: true,
+    };
+    let mut opts = Options::default();
+    let default = screen.session(&opts);
+    assert!(default.get("model").is_none());
+    opts.loaded_config.model = Some("test-model:2".into());
+    let selected = screen.session(&opts);
+    assert_eq!(selected["model"], "test-model:2");
+    assert_eq!(selected["computer"], default["computer"]);
+    opts.loaded_config.model = Some(String::new());
+    assert_eq!(screen.session(&opts), default);
+}
+
+#[test]
 fn negotiate_drawing_only_with_a_renderer() {
     let mut screen = Screen {
         width: 1280,

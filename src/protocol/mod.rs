@@ -123,7 +123,12 @@ impl Screen {
             context.push_str(" Answer spoken or typed questions on screen with a brief, readable text1 ink reply. Leave room for the reply and keep it visible until the next request.");
             context.push_str(" Use text for typing into an app only.");
         }
-        SessionSpec::new(context, opts.reasoning_effort(), self.ink)
+        SessionSpec::new(
+            context,
+            opts.loaded_config.model.as_deref(),
+            opts.reasoning_effort(),
+            self.ink,
+        )
     }
 }
 

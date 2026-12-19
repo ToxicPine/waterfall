@@ -720,3 +720,6 @@ msgstr "Textgröße der Einblendungen (50–200 %)"
 
 msgid "Retry, turn on “Allow Remote Interaction”, then click Share."
 msgstr "Versuchen Sie es erneut, aktivieren Sie „Fernsteuerung erlauben“ und klicken Sie auf „Freigeben“."
+
+msgid "Model ID (blank for default)"
+msgstr "Modell-ID (leer für Standard)"

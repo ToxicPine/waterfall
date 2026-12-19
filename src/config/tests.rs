@@ -19,6 +19,7 @@ fn toml_round_trips_all_settings() -> Result<()> {
         auto_connect: Some(true),
         play_audio: Some(true),
         speaker_device: Some("alsa_output.pci-0000_00_1f.3.analog-stereo".into()),
+        model: Some("test-model:2".into()),
         reasoning_effort: Some(ReasoningEffort::Medium),
         fps: Some(15.0),
         timeout: Some(120.0),
@@ -126,6 +127,25 @@ fn semantic_errors_identify_a_static_key_without_including_profile_text() {
             "{error:#}"
         );
         assert!(!format!("{error:#}").contains("private instructions"));
+    }
+}
+
+#[test]
+fn model_accepts_only_bounded_ids_or_an_empty_override() {
+    for (id, valid) in [
+        ("", true),
+        ("a.b_c-d:1", true),
+        ("-bad", false),
+        ("a b", false),
+        ("a/b", false),
+        (&"a".repeat(256), true),
+        (&"a".repeat(257), false),
+    ] {
+        let cfg = ConfigFile {
+            model: Some(id.into()),
+            ..Default::default()
+        };
+        assert_eq!(cfg.validate().is_ok(), valid);
     }
 }
 

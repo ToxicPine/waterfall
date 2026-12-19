@@ -13,6 +13,8 @@ const MAX_SDP: usize = 1024 * 1024;
 pub struct SessionSpec {
     #[serde(rename = "type")]
     kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    model: Option<String>,
     computer: Computer,
     pub context: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -42,9 +44,15 @@ struct Drawing {
 }
 
 impl SessionSpec {
-    pub(super) fn new(context: String, effort: ReasoningEffort, ink: bool) -> Self {
+    pub(super) fn new(
+        context: String,
+        model: Option<&str>,
+        effort: ReasoningEffort,
+        ink: bool,
+    ) -> Self {
         Self {
             kind: "skydive",
+            model: model.filter(|id| !id.is_empty()).map(str::to_owned),
             computer: Computer {
                 // Wire compatibility identifier. The context describes Linux.
                 platform: "macos",
