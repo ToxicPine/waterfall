@@ -10,6 +10,7 @@
   zsync,
   runtime,
   bubblewrap,
+  gnomeExtension,
   waterfall,
 }: let
   arch = stdenvNoCC.hostPlatform.parsed.cpu.name;
@@ -41,6 +42,10 @@ in
     install -m644 ${waterfall}/share/icons/hicolor/256x256/apps/${desktopId}.png appdir/
     install -m644 ${waterfall}/share/icons/hicolor/scalable/apps/${desktopId}.svg appdir/
     install -m644 ${waterfall}/share/icons/hicolor/scalable/apps/${desktopId}-symbolic.svg appdir/
+    extension=${gnomeExtension.extensionUuid}
+    install -Dm644 -t "appdir/extensions/$extension" \
+      ${gnomeExtension}/share/gnome-shell/extensions/"$extension"/* \
+      ${gnomeExtension}/share/licenses/gnome-shell-extension-waterfall/LICENSE
     ln -s ${lib.getExe waterfall} appdir/entrypoint
     ln -s ${desktopId}.png appdir/.DirIcon
 

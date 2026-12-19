@@ -74,6 +74,7 @@
           libxi
           libxrandr
         ];
+        gnomeExtension = pkgs.callPackage ./nix/gnome-extension.nix {};
         waterfall = rustPlatform.buildRustPackage {
           pname = manifest.name;
           inherit (manifest) version;
@@ -219,11 +220,11 @@
         packages = {
           inherit waterfall pot;
           appimage = pkgs.callPackage ./nix/appimage {
-            inherit waterfall;
+            inherit waterfall gnomeExtension;
             runtime = pkgs.pkgsStatic.callPackage "${nix-appimage}/runtimes/appimage-type2-runtime" {};
             bubblewrap = pkgs.pkgsStatic.bubblewrap;
           };
-          gnome-extension = pkgs.callPackage ./nix/gnome-extension.nix {};
+          gnome-extension = gnomeExtension;
           default = waterfall;
           waterfall-rtc = waterfall // {meta = waterfall.meta // {mainProgram = "waterfall-rtc";};};
         };

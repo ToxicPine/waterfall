@@ -3,13 +3,21 @@
 set -eu
 : "${APPDIR:?Run Waterfall through its AppImage}"
 
-# Keep ordinary launches portable. Only --install writes to the user's
-# applications menu, which GNOME also uses to identify notifications.
-if [ "$#" -eq 1 ] && [ "$1" = --install ]; then
-    id=io.github.ToxicPine.Waterfall
-    data=${XDG_DATA_HOME:-"$HOME/.local/share"}
-    target="$HOME/.local/bin/waterfall"
-    if [ "${APPIMAGE:?Run --install from the AppImage}" != "$target" ]; then
+target="$HOME/.local/bin/waterfall"
+id=io.github.ToxicPine.Waterfall
+data=${XDG_DATA_HOME:-"$HOME/.local/share"}
+export WATERFALL_APPIMAGE="${APPIMAGE:?Run Waterfall through its AppImage}"
+export WATERFALL_APPDIR="$APPDIR"
+unset WATERFALL_UPDATE_DIR
+
+# Keep ordinary launches portable. The installed launcher also identifies
+# notifications to GNOME Shell.
+if [ "$#" -eq 1 ] && { [ "$1" = --install ] || [ "$1" = --refresh ]; }; then
+    if [ "$1" = --refresh ] && [ "$APPIMAGE" != "$target" ]; then
+        echo "Only an installed Waterfall AppImage can refresh its launcher." >&2
+        exit 1
+    fi
+    if [ "$APPIMAGE" != "$target" ]; then
         install -Dm755 "$APPIMAGE" "$target"
     fi
     install -Dm644 "$APPDIR/$id.png" "$data/icons/hicolor/256x256/apps/$id.png"
@@ -27,23 +35,72 @@ if [ "$#" -eq 1 ] && [ "$1" = --install ]; then
         printf '\n'
     } > "$data/applications/$id.desktop"
     printf 'Installed Waterfall to %s\n' "$target"
-    set -- --install-gnome-extension
+    if [ "$1" = --install ]; then
+        set -- --install-gnome-extension
+    else
+        # Leave disabled or removed extensions alone. The interactive installer
+        # would ask GNOME Shell to enable the overlay again.
+        for source in "$APPDIR"/extensions/*; do
+            dest="$data/gnome-shell/extensions/${source##*/}"
+            if [ -d "$dest" ]; then
+                install -m644 "$source"/* "$dest/"
+            fi
+        done
+        # Check that the new executable starts inside its mount namespace.
+        set -- --version
+    fi
 fi
 
 # Expose the bundled closure at its original paths. Keep the host store
 # visible too, so host programs (including the browser) can still start.
-set -- -- "$APPDIR/entrypoint" "$@"
-if [ -d /nix/store ]; then
-    set -- --overlay-src /nix/store --overlay-src "$APPDIR/nix/store" \
-        --ro-overlay /nix/store "$@"
-else
-    set -- --ro-bind "$APPDIR/nix/store" /nix/store "$@"
+launch() (
+    set -- -- "$APPDIR/entrypoint" "$@"
+    if [ -d /nix/store ]; then
+        set -- --overlay-src /nix/store --overlay-src "$APPDIR/nix/store" \
+            --ro-overlay /nix/store "$@"
+    else
+        set -- --ro-bind "$APPDIR/nix/store" /nix/store "$@"
+    fi
+    for path in /*; do
+        case "$path" in
+            /dev|/proc) continue ;;
+            /nix) if [ ! -d /nix/store ]; then continue; fi ;;
+        esac
+        set -- --bind-try "$path" "$path" "$@"
+    done
+    exec "$APPDIR/bwrap" --die-with-parent --proc /proc --dev-bind /dev /dev "$@"
+)
+
+# Keep the restart outside the old image's mount namespace. Only the managed
+# desktop launch can replace itself. A read-only copy stays usable as portable.
+if [ "$APPIMAGE" != "$target" ] || [ "$#" -ne 0 ] ||
+    ! stage=$(mktemp -d "$target.update.XXXXXXXX"); then
+    launch "$@"
+    exit
 fi
-for path in /*; do
-    case "$path" in
-        /dev|/proc) continue ;;
-        /nix) if [ ! -d /nix/store ]; then continue; fi ;;
-    esac
-    set -- --bind-try "$path" "$path" "$@"
-done
-exec "$APPDIR/bwrap" --die-with-parent --proc /proc --dev-bind /dev /dev "$@"
+trap 'rm -rf "$stage"' EXIT
+if ! ln "$target" "$stage/previous"; then
+    launch
+    exit
+fi
+export WATERFALL_UPDATE_DIR="$stage"
+launch
+# Only an explicit Restart & Update promotes the verified download to restart.
+[ -x "$stage/restart" ] || exit 0
+# Leave a newer manual installation alone.
+[ "$target" -ef "$stage/previous" ] || exit 0
+mv -fT "$stage/previous" "$target.previous"
+mv -fT "$stage/restart" "$target"
+unset WATERFALL_UPDATE_DIR WATERFALL_APPIMAGE WATERFALL_APPDIR APPDIR APPIMAGE ARGV0
+# The runtime consumes the launcher's extraction flag before calling AppRun.
+if grep -q ' --appimage-extract-and-run$' "$data/applications/$id.desktop" 2>/dev/null; then
+    export APPIMAGE_EXTRACT_AND_RUN=1
+fi
+if ! "$target" --refresh; then
+    echo "Waterfall update failed. Restoring the previous version." >&2
+    mv -fT "$target.previous" "$target"
+    "$target" --refresh
+fi
+rm -rf "$stage"
+trap - EXIT
+exec "$target"
