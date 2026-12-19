@@ -21,7 +21,7 @@ impl Preferences {
         let history = scroll(&self.activity, 160);
         let card = gtk::Overlay::builder()
             .child(&history)
-            .css_classes(["card"])
+            .css_classes(["card", "activity-log"])
             .overflow(gtk::Overflow::Hidden)
             .build();
         let empty = gtk::Label::builder()

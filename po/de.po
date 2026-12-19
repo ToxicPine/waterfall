@@ -462,6 +462,12 @@ msgstr "{id} (nicht verfügbar)"
 msgid "General"
 msgstr "Allgemein"
 
+msgid "Application"
+msgstr "Anwendung"
+
+msgid "Quit Waterfall"
+msgstr "Waterfall beenden"
+
 msgid "Appearance"
 msgstr "Erscheinungsbild"
 
@@ -548,9 +554,6 @@ msgstr "Bei aktiver Freigabe mit eingeschalteten Markierungen verfügbar."
 
 msgid "Clear Overlay"
 msgstr "Einblendung leeren"
-
-msgid "Quit Waterfall"
-msgstr "Waterfall beenden"
 
 msgid "Global shortcuts require the Waterfall GNOME Shell extension."
 msgstr "Globale Tastenkürzel erfordern die GNOME-Shell-Erweiterung von Waterfall."

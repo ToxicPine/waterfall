@@ -4,6 +4,9 @@ impl Preferences {
     pub(super) fn general(&self, cfg: &ConfigFile) {
         let compositor = crate::backend::display::current_compositor();
         let page = self.page("general", tr("General"), "preferences-system-symbolic");
+        let application = group(&page, tr("Application"), "");
+        action(&application, tr("Quit Waterfall"), "quit");
+
         use crate::options::BarTheme;
         let themes = [None, Some(BarTheme::Light), Some(BarTheme::Dark)];
         let appearance = group(&page, tr("Appearance"), "");
@@ -149,8 +152,6 @@ impl Preferences {
         );
         g.add(&self.ink);
         action(&g, tr("Clear Overlay"), "clear");
-        let g = group(&page, "", "");
-        action(&g, tr("Quit Waterfall"), "quit");
     }
 
     pub(super) fn shortcuts(&self) {
