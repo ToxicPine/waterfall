@@ -1,6 +1,15 @@
 use super::*;
 
 #[test]
+fn ink_text_animates_unless_explicitly_disabled() -> Result<()> {
+    let mut opts = Options::default();
+    assert!(opts.typewriter_enabled());
+    opts.loaded_config = toml::from_str("typewriter = false")?;
+    assert!(!opts.typewriter_enabled());
+    Ok(())
+}
+
+#[test]
 fn explicit_profile_is_required_and_session_overrides_stay_private() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("settings.toml");

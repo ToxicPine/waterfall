@@ -257,7 +257,7 @@ impl Options {
     }
 
     pub fn typewriter_enabled(&self) -> bool {
-        self.loaded_config.typewriter.unwrap_or(false)
+        self.loaded_config.typewriter.unwrap_or(true)
     }
 
     pub fn wake_word_enabled(&self) -> bool {

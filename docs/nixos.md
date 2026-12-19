@@ -61,10 +61,10 @@ your draft for this session. If sharing ends first, choose **Copy prompt**
 in the notification. Only the latest unsent prompt is held in memory.
 Changing accounts or quitting clears it.
 
-**Preferences → General → Animate Ink Text** reveals replies in short
-phrases on Wayland. Turn it off mid-reply to show the rest immediately.
-The setting is off by default. Set `typewriter = true` in TOML to enable it.
-Pen strokes appear immediately either way.
+On Wayland, ink replies appear in short phrases by default. Turn off
+**Preferences → General → Animate Ink Text** or set `typewriter = false`
+in TOML to show full replies at once. Turning it off mid-reply reveals the
+rest immediately. Pen strokes always appear at once.
 
 **Preferences → General → Ink Text Scale** adjusts Skydive’s on-screen
 text after reconnecting. The default is 100%. Set `ink_text_scale = 125`

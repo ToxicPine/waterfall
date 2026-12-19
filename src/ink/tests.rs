@@ -947,7 +947,7 @@ fn pixels_at(ink: &Ink, now: Instant) -> Result<(Vec<u32>, Option<Instant>)> {
 }
 
 #[test]
-fn typewriter_is_off_by_default_and_ignores_non_reply_drawings() -> Result<()> {
+fn static_ink_skips_reveal_and_only_replies_can_animate() -> Result<()> {
     let t0 = Instant::now();
     let mut plain = Ink::new(640, 480);
     plain.apply_at(

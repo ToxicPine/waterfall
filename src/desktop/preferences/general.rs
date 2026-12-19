@@ -24,7 +24,7 @@ impl Preferences {
             self.switch(
                 &appearance,
                 tr("Animate Ink Text"),
-                cfg.typewriter.unwrap_or(false),
+                self.opts.typewriter_enabled(),
                 |c, v| c.typewriter = Some(v),
             )
             .set_subtitle(tr("Reveal replies in short phrases."));

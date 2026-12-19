@@ -94,8 +94,7 @@ from Activities.
   draft, click **Copy prompt** in the notification to keep it.
 - Ink sits over your apps. Use **Preferences → General → Clear Overlay**
   to remove it without stopping the session.
-- In **General**, enable **Animate Ink Text** to reveal short phrases.
-  For larger text, set **Ink Text Scale** to `125` and reconnect.
+- For larger text, set **General → Ink Text Scale** to `125` and reconnect.
 - For voice input, enable **Audio → Microphone on Connect**.
 
 Preferences saves your overrides in `~/.config/waterfall/config.toml`.
