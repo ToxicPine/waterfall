@@ -1,14 +1,20 @@
 # Controlling Waterfall
 
-Open **Preferences → Agent → External Access** in the primary app. Three
-independent permissions start off. Observation exposes replies and task
-events. Screenshots expose the shared display. Control lets one client
-direct a session. The pill highlights its status while a client is attached.
-Hover over it for details.
+Local apps can use `waterfall rpc` to interact with Waterfall. If you only
+use Waterfall directly, leave all three switches off.
+
+In **Preferences → Agent → RPC Access**, enable only what the client needs.
+
+- **Observe Sessions** lets it read session status, replies and task updates.
+- **Take Screenshots** lets it capture the display you’re sharing.
+- **Control Sessions** lets one client at a time start and stop sessions,
+  send prompts and mute the microphone. Force Stop disables this permission.
+
+The controls show when a client is attached. Hover over the status for details.
 
 This interface assumes cooperative programs running as the same user. Only
 the user can grant permissions, approve actions or retry blocked desktop
-access. Local use needs none of the three external permissions.
+access.
 
 ## Connect
 

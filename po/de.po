@@ -386,11 +386,11 @@ msgstr "Mittel"
 msgid "High"
 msgstr "Hoch"
 
-msgid "External Access"
-msgstr "Externer Zugriff"
+msgid "RPC Access"
+msgstr "RPC-Zugriff"
 
-msgid "Choose what other apps can access. Force Stop turns off control."
-msgstr "Legen Sie fest, worauf andere Anwendungen zugreifen dürfen. Ein erzwungener Stopp deaktiviert die Steuerung."
+msgid "Only local apps using “waterfall rpc” need these permissions."
+msgstr "Nur lokale Anwendungen, die „waterfall rpc“ verwenden, benötigen diese Berechtigungen."
 
 msgid "Session Instructions"
 msgstr "Sitzungsanweisungen"
@@ -592,14 +592,23 @@ msgstr "Audiogeräte"
 msgid "Sign Out of Waterfall"
 msgstr "Bei Waterfall abmelden"
 
-msgid "Allow Observation"
-msgstr "Beobachtung erlauben"
+msgid "Observe Sessions"
+msgstr "Sitzungen beobachten"
 
-msgid "Allow Screenshots"
-msgstr "Bildschirmfotos erlauben"
+msgid "Read session status, replies, and task updates."
+msgstr "Sitzungsstatus, Antworten und Aufgabenfortschritt lesen."
 
-msgid "Allow Control"
-msgstr "Steuerung erlauben"
+msgid "Take Screenshots"
+msgstr "Bildschirmfotos aufnehmen"
+
+msgid "Capture images of the screen you’re sharing."
+msgstr "Bilder des freigegebenen Bildschirms aufnehmen."
+
+msgid "Control Sessions"
+msgstr "Sitzungen steuern"
+
+msgid "Start and stop sessions, send prompts, and mute the mic. Force Stop disables this permission."
+msgstr "Sitzungen starten und beenden, Anfragen senden und das Mikrofon stummschalten. „Sofort beenden“ deaktiviert diese Berechtigung."
 
 msgid "Hide Ink"
 msgstr "Zeichnungen ausblenden"

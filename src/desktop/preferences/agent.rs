@@ -50,8 +50,8 @@ impl Preferences {
 
         let g = group(
             &page,
-            tr("External Access"),
-            tr("Choose what other apps can access. Force Stop turns off control."),
+            tr("RPC Access"),
+            tr("Only local apps using “waterfall rpc” need these permissions."),
         );
         for (row, which) in self.access.iter().zip([
             Permission::Observation,

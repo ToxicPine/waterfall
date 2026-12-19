@@ -182,13 +182,23 @@ impl AsyncComponent for Preferences {
             editor: None,
             syncing: Rc::default(),
             access: [
-                tr("Allow Observation"),
-                tr("Allow Screenshots"),
-                tr("Allow Control"),
+                (
+                    tr("Observe Sessions"),
+                    tr("Read session status, replies, and task updates."),
+                ),
+                (
+                    tr("Take Screenshots"),
+                    tr("Capture images of the screen you’re sharing."),
+                ),
+                (
+                    tr("Control Sessions"),
+                    tr("Start and stop sessions, send prompts, and mute the mic. Force Stop disables this permission."),
+                ),
             ]
-            .map(|title| {
+            .map(|(title, subtitle)| {
                 adw::SwitchRow::builder()
                     .title(title)
+                    .subtitle(subtitle)
                     .sensitive(false)
                     .build()
             }),
