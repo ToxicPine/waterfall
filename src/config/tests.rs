@@ -12,6 +12,7 @@ fn toml_round_trips_all_settings() -> Result<()> {
         mic_device: Some("alsa_input.usb-Blue_Yeti-00.mono-fallback".into()),
         system_audio: Some(true),
         overlay: Some(false),
+        ink_text_scale: Some(125),
         typewriter: Some(true),
         portal_input: Some(PortalInputMode::Dbus),
         monitors: Some(Monitors::All),
@@ -125,5 +126,16 @@ fn semantic_errors_identify_a_static_key_without_including_profile_text() {
             "{error:#}"
         );
         assert!(!format!("{error:#}").contains("private instructions"));
+    }
+}
+
+#[test]
+fn ink_text_scale_is_a_bounded_percentage() {
+    for percent in [0, 49, 50, 100, 200, 201] {
+        let cfg = ConfigFile {
+            ink_text_scale: Some(percent),
+            ..Default::default()
+        };
+        assert_eq!(cfg.validate().is_ok(), (50..=200).contains(&percent));
     }
 }

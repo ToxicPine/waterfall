@@ -10,7 +10,7 @@ use tokio::{
     time::timeout,
 };
 
-use crate::ink::View;
+use crate::ink::{Ink, View};
 use crate::{backend::wayland::overlay::OutputTarget, ink::Tone, protocol::Screen};
 
 /// Keep safety events distinct from labels and confirmation prompts even when
@@ -27,7 +27,8 @@ impl StatusKind {
     pub fn tone(self) -> Tone {
         match self {
             Self::Message(tone) => tone,
-            Self::SafetyCheck => Tone::Warning,
+            // A routine check is informational. Only a blocked action is an error.
+            Self::SafetyCheck => Tone::Info,
             Self::SafetyBlocked => Tone::Error,
             Self::SafetyFinished => Tone::Info,
         }
@@ -111,29 +112,23 @@ impl Renderer {
         Ok(renderer)
     }
 
-    pub async fn wayland(
-        screen: Screen,
-        target: Option<OutputTarget>,
-        typewriter: bool,
-    ) -> Result<Self> {
-        Self::wayland_view(screen, target, None, typewriter).await
+    pub async fn wayland(ink: Ink, target: Option<OutputTarget>) -> Result<Self> {
+        Self::wayland_view(ink, target, None).await
     }
 
     /// One layer surface per output, each showing its part of the shared video.
     pub async fn wayland_outputs(
-        screen: Screen,
         outputs: Vec<(String, View)>,
-        typewriter: bool,
+        make_ink: impl Fn() -> Ink,
     ) -> Result<Self> {
         anyhow::ensure!(!outputs.is_empty(), "No Wayland outputs to share");
         let mut children = Vec::with_capacity(outputs.len());
         for (name, view) in outputs {
             children.push(
                 Self::wayland_view(
-                    screen,
+                    make_ink(),
                     Some(OutputTarget::Name(name.clone())),
                     Some(view),
-                    typewriter,
                 )
                 .await
                 .with_context(|| format!("Overlay on {name}"))?,
@@ -186,10 +181,9 @@ impl Renderer {
     }
 
     async fn wayland_view(
-        screen: Screen,
+        ink: Ink,
         target: Option<OutputTarget>,
         view: Option<View>,
-        typewriter: bool,
     ) -> Result<Self> {
         let (renderer, requests) = Self::channel();
         let (started, ready) = oneshot::channel();
@@ -198,11 +192,10 @@ impl Renderer {
             .name("overlay".into())
             .spawn(move || {
                 match crate::backend::wayland::overlay::Overlay::open(
-                    screen,
+                    ink,
                     target.as_ref(),
                     view,
                     true,
-                    typewriter,
                 ) {
                     Ok(overlay) => {
                         if started.send(Ok(())).is_ok()
@@ -222,7 +215,11 @@ impl Renderer {
         Ok(renderer)
     }
 
-    pub async fn gnome_dbus(screen: Screen, rect: Option<(i32, i32, u32, u32)>) -> Result<Self> {
+    pub async fn gnome_dbus(
+        screen: Screen,
+        rect: Option<(i32, i32, u32, u32)>,
+        text_scale: u16,
+    ) -> Result<Self> {
         let (renderer, requests) = Self::channel();
         let (started, ready) = oneshot::channel();
         let runtime = Handle::current();
@@ -230,7 +227,7 @@ impl Renderer {
             .name("gnome-overlay".into())
             .spawn(move || {
                 match runtime.block_on(crate::backend::wayland::gnome::GnomeOverlay::open(
-                    screen, rect,
+                    screen, rect, text_scale,
                 )) {
                     Ok(overlay) => {
                         if started.send(Ok(())).is_ok()

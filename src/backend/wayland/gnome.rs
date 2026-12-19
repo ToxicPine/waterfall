@@ -212,7 +212,11 @@ pub struct GnomeOverlay {
 }
 
 impl GnomeOverlay {
-    pub async fn open(screen: Screen, rect: Option<(i32, i32, u32, u32)>) -> Result<Self> {
+    pub async fn open(
+        screen: Screen,
+        rect: Option<(i32, i32, u32, u32)>,
+        text_scale: u16,
+    ) -> Result<Self> {
         let conn = Connection::session()
             .await
             .map_err(|e| anyhow!("D-Bus session unavailable: {e}"))?;
@@ -265,7 +269,7 @@ impl GnomeOverlay {
         target.clear_remote().await?;
         Ok(Self {
             target,
-            ink: Ink::new(screen.width, screen.height),
+            ink: Ink::new(screen.width, screen.height).with_text_scale(text_scale),
             visible: true,
         })
     }

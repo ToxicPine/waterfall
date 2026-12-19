@@ -711,3 +711,6 @@ msgstr "Erkennung des Aktivierungsworts beendet"
 
 msgid "Waterfall will check again automatically. You can also sign in with ChatGPT."
 msgstr "Waterfall prüft den Zugriff automatisch erneut. Sie können sich auch mit ChatGPT anmelden."
+
+msgid "Ink Text Scale (50–200%)"
+msgstr "Textgröße der Einblendungen (50–200 %)"

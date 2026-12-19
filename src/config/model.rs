@@ -82,6 +82,7 @@ settings_table! {
         pub mic_device: Option<String>,
         pub system_audio: Option<bool>,
         pub overlay: Option<bool>,
+        pub ink_text_scale: Option<u16>,
         pub typewriter: Option<bool>,
         pub portal_input: Option<PortalInputMode>,
         pub monitors: Option<Monitors>,
@@ -142,6 +143,14 @@ impl ConfigFile {
     }
 
     pub fn validate(&self) -> Result<()> {
+        if let Some(percent) = self.ink_text_scale
+            && !(50..=200).contains(&percent)
+        {
+            return Err(anyhow::anyhow!(
+                "Ink text scale must be between 50 and 200 percent"
+            ))
+            .context(InvalidField("ink_text_scale"));
+        }
         if let Some(fps) = self.fps {
             validate_fps(fps).context(InvalidField("fps"))?;
         }

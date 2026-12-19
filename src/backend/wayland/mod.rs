@@ -85,9 +85,8 @@ pub(super) async fn open(opts: &Options, compositor: Compositor) -> Result<Opene
     } else {
         (Monitor::detect_with(compositor, &monitors).await?, None)
     };
-    let typewriter = opts.typewriter_enabled();
     let renderer = if opts.overlay() {
-        match open_overlay(&monitor, typewriter).await {
+        match open_overlay(&monitor, opts).await {
             Ok(renderer) => Some(renderer),
             Err(error) => {
                 tracing::warn!(?compositor, io_kind = ?crate::failure::io_kind(&error), causes = error.chain().count(), "Ink overlay unavailable");
@@ -106,14 +105,23 @@ pub(super) async fn open(opts: &Options, compositor: Compositor) -> Result<Opene
     Ok((screen, capture, renderer, Input::Wayland(Box::new(input))))
 }
 
-async fn open_overlay(monitor: &Monitor, typewriter: bool) -> Result<Renderer> {
+async fn open_overlay(monitor: &Monitor, opts: &Options) -> Result<Renderer> {
+    let scale = opts.loaded_config.ink_text_scale.unwrap_or(100);
     if monitor.compositor == Compositor::GnomeWayland {
-        return Renderer::gnome_dbus(monitor.screen, monitor.logical_rect)
+        return Renderer::gnome_dbus(monitor.screen, monitor.logical_rect, scale)
             .await
             .context("Check that the Waterfall GNOME Shell extension is enabled");
     }
+    let make_ink = || {
+        crate::ink::Ink::with_typewriter(
+            monitor.screen.width,
+            monitor.screen.height,
+            opts.typewriter_enabled(),
+        )
+        .with_text_scale(scale)
+    };
     if !monitor.outputs.is_empty() {
-        return Renderer::wayland_outputs(monitor.screen, monitor.views(), typewriter).await;
+        return Renderer::wayland_outputs(monitor.views(), make_ink).await;
     }
     let target = if let Some(name) = &monitor.output {
         Some(OutputTarget::Name(name.clone()))
@@ -127,5 +135,5 @@ async fn open_overlay(monitor: &Monitor, typewriter: bool) -> Result<Renderer> {
                 height,
             })
     };
-    Renderer::wayland(monitor.screen, target, typewriter).await
+    Renderer::wayland(make_ink(), target).await
 }

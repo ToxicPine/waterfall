@@ -36,6 +36,17 @@ impl Preferences {
             cfg.overlay.unwrap_or(true),
             |c, v| c.overlay = Some(v),
         );
+        if compositor.is_wayland() {
+            self.field(
+                &g,
+                tr("Ink Text Scale (50–200%)"),
+                &cfg.ink_text_scale.unwrap_or(100).to_string(),
+                |c, s| {
+                    c.ink_text_scale = Some(s.parse()?);
+                    Ok(())
+                },
+            );
+        }
         self.switch(
             &g,
             tr("Animate Replies"),

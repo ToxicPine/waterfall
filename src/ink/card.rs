@@ -21,11 +21,11 @@ struct CardStyle {
 }
 
 impl CardStyle {
-    fn new(size: f32, padding: f32, color: Color) -> Self {
+    fn new(size: f32, color: Color) -> Self {
         Self {
             size,
-            pad_x: (size * 0.76).round(),
-            pad_y: (size * padding).round(),
+            pad_x: (size * 0.58).round(),
+            pad_y: (size * 0.32).round(),
             line_height: (size * 1.36).ceil().max(size + 1.),
             color,
         }
@@ -45,11 +45,11 @@ pub(super) struct Card {
 }
 
 impl Card {
-    fn new(anchor: Point, size: f32, padding: f32, color: Color) -> Self {
+    fn new(anchor: Point, size: f32, color: Color) -> Self {
         Self {
             anchor,
             last_input_y: anchor.1,
-            style: CardStyle::new(size, padding, color),
+            style: CardStyle::new(size, color),
             lines: vec![],
             reveal: Reveal::default(),
             width: 0.0,
@@ -71,7 +71,7 @@ impl Card {
     ) -> Result<Option<Self>> {
         // Shape at the same readable desktop size as X11 callouts, then place
         // the whole card (including shadow) in the box in video coordinates.
-        let mut card = Self::new((0., 0.), 17., 0.5, color);
+        let mut card = Self::new((0., 0.), 17., color);
         card.is_reply = false;
         let width = (area.width() / scale).min(480.) as i32;
         let height = (area.height() / scale) as i32;
@@ -138,9 +138,10 @@ impl Card {
         y < bottom && y + self.style.pad_y * self.placement.sy >= bottom
     }
 
-    fn accepts(&self, other: &Self) -> bool {
+    fn accepts(&self, other: &Self, text_scale: f64) -> bool {
         let bottom = self.placement.ty + self.height(self.lines.len()) * self.placement.sy;
-        let next = self.last_input_y + 1.8 * f64::from(self.style.line_height);
+        // Input anchors stay in video coordinates when the user shrinks the text.
+        let next = self.last_input_y + 1.8 * f64::from(self.style.line_height) / text_scale;
         self.style.color == other.style.color
             && (self.style.size - other.style.size).abs() <= self.style.size * 0.25
             && other.anchor.1 > self.last_input_y
@@ -191,7 +192,7 @@ impl Card {
             placed,
             width,
             height,
-            self.style.size * 1.04,
+            self.style.size * 0.72,
             shadow_depth(self.style.size),
             self.style.color.label_background(),
         );
@@ -266,19 +267,26 @@ impl Drawing {
     ) -> Result<()> {
         ensure!(!text.trim().is_empty(), "Empty ink text");
         // Desktop ink uses 720p coordinates for a 1080p reference display.
-        let (size, padding) = if canvas.width >= DESKTOP_WIDTH {
-            (size * (2.0 / 3.0), 0.5)
+        let size = if canvas.width >= DESKTOP_WIDTH {
+            size * (2.0 / 3.0)
         } else {
-            (size, 0.43)
+            size
         };
-        let size = (size as f32)
+        let size = ((size * canvas.text_scale) as f32)
             .min(canvas.width.min(canvas.height) as f32 / 2.0)
             .max(1.0);
-        let mut new = Card::new(anchor, size, padding, color);
+        let mut new = Card::new(anchor, size, color);
         new.shape(text, canvas.width, canvas.height, now.is_some())?;
+        // A translucent replacement must not show the previous glyphs through it.
+        if self.can_stack
+            && let Some(previous) = self.items.last_mut().and_then(Layer::stackable_card)
+            && previous.anchor == anchor
+        {
+            self.items.pop();
+        }
         if self.can_stack
             && let Some(card) = self.items.last_mut().and_then(Layer::stackable_card)
-            && card.accepts(&new)
+            && card.accepts(&new, canvas.text_scale)
         {
             let old_len = card.lines.len();
             if card.style.size != size {

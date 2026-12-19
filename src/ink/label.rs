@@ -30,11 +30,12 @@ impl LabelLayout {
         let Canvas {
             width: canvas_w,
             height: canvas_h,
+            ..
         } = canvas;
         let (w, h) = (f64::from(canvas_w), f64::from(canvas_h));
         let size = size.min(h / 2.0).min(w / 2.0).max(1.0);
-        let pad_x = (size * 0.76).round().max(12.0);
-        let pad_y = (size * 0.43).round().max(8.0);
+        let pad_x = (size * 0.58).round().max(8.0);
+        let pad_y = (size * 0.32).round().max(5.0);
         let shaped = shape_lines(text, size, (canvas_w - 2 * pad_x as i32).max(1), false)?;
         let text_height = f64::from(shaped.line_height) * shaped.lines.len() as f64;
         let width = f64::from(shaped.width) + 2.0 * pad_x;
@@ -132,7 +133,7 @@ impl LabelLayout {
             placed,
             width as f32,
             height as f32,
-            size as f32 * 1.04,
+            size as f32 * 0.72,
             shadow as f32,
             color.label_background(),
         );

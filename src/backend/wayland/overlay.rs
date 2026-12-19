@@ -56,7 +56,6 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 
 use crate::{
     ink::{Ink, PaintScratch, View, pixmap_to_bgra_in_place},
-    protocol::Screen,
     renderer::Request,
 };
 
@@ -442,11 +441,10 @@ fn render_frame(
 
 impl Overlay {
     pub fn open(
-        screen: Screen,
+        ink: Ink,
         target: Option<&OutputTarget>,
         view: Option<View>,
         visible: bool,
-        typewriter: bool,
     ) -> Result<Self> {
         let conn = super::connect()?;
         let (globals, mut queue) = registry_queue_init::<State>(&conn)?;
@@ -509,7 +507,7 @@ impl Overlay {
             viewport,
             fractional,
             shm,
-            ink: Ink::with_typewriter(screen.width, screen.height, typewriter),
+            ink,
             visible,
             view,
             next_frame: None,

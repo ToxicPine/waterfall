@@ -80,9 +80,9 @@ impl Color {
         let luma =
             0.2126 * self.0.powf(2.2) + 0.7152 * self.1.powf(2.2) + 0.0722 * self.2.powf(2.2);
         if luma < 0.18 {
-            Self(0.97, 0.98, 1.0, 0.95)
+            Self(0.97, 0.98, 1.0, 0.91)
         } else {
-            Self(0.0, 0.0, 0.0, 1.0)
+            Self(0.0, 0.0, 0.0, 0.86)
         }
     }
 
@@ -267,6 +267,7 @@ pub enum Tone {
 /// Fixed video coordinate space, independent of any output's scale or crop.
 #[derive(Clone, Copy)]
 struct Canvas {
+    text_scale: f64,
     width: i32,
     height: i32,
 }
@@ -358,6 +359,8 @@ pub fn is_drawing(kind: &str) -> bool {
         )
 }
 
+const DEFAULT_TEXT_SIZE: f64 = 26.;
+
 pub fn is_reply(cmd: &Value) -> bool {
     let Some(kind) = cmd["type"].as_str() else {
         return false;
@@ -374,6 +377,7 @@ impl Ink {
     pub fn with_typewriter(width: u32, height: u32, typewriter: bool) -> Self {
         Self {
             canvas: Canvas {
+                text_scale: 1.0,
                 width: width as i32,
                 height: height as i32,
             },
@@ -381,6 +385,11 @@ impl Ink {
             drawing: Drawing::default(),
             status: None,
         }
+    }
+
+    pub(crate) fn with_text_scale(mut self, percent: u16) -> Self {
+        self.canvas.text_scale = f64::from(percent) / 100.0;
+        self
     }
 
     pub fn is_empty(&self) -> bool {
@@ -499,9 +508,11 @@ impl Ink {
     }
 
     fn draw_ink(&mut self, cmd: &Value, tool: Tool, now: Option<Instant>) -> Result<()> {
-        let size = cmd["size"]
-            .as_f64()
-            .unwrap_or(if tool == Tool::Text1 { 26.0 } else { 5.0 });
+        let size = cmd["size"].as_f64().unwrap_or(if tool == Tool::Text1 {
+            DEFAULT_TEXT_SIZE
+        } else {
+            5.0
+        });
         ensure!(
             size > 0.0 && size <= 2.0 * f64::from(self.canvas.width.max(self.canvas.height)),
             "Invalid ink size"
@@ -665,6 +676,22 @@ fn draw_background(
             );
         }
         pixmap.fill_path(&bg, &fill.paint(), FillRule::Winding, transform, None);
+        // Keep the border inside the same rounded outline even at fractional scales.
+        if let Some(inner) = rounded_rect_path(1., 1., width - 2., height - 2., radius - 1.) {
+            let mut ring = PathBuilder::new();
+            ring.push_path(&bg);
+            ring.push_path(&inner);
+            let shade = if fill.0 > 0.5 { 0. } else { 1. };
+            if let Some(edge) = ring.finish() {
+                pixmap.fill_path(
+                    &edge,
+                    &Color(shade, shade, shade, 0.22).paint(),
+                    FillRule::EvenOdd,
+                    transform,
+                    None,
+                );
+            }
+        }
     }
 }
 

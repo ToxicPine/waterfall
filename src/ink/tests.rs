@@ -212,16 +212,20 @@ fn label_has_rounded_contrast_background_and_fading_shadow() -> Result<()> {
         let pixel = |x: usize, y: usize| frame[y * 360 + x];
         assert_eq!(pixel(24, 12), 0);
         let fill = pixel(65, 16);
+        let border = pixel(65, 12);
+        assert!((210..245).contains(&(fill >> 24)));
         if color == "white" {
-            assert_eq!(fill, 0xff000000);
+            assert_eq!(fill & 0xffffff, 0);
+            assert!(border & 255 > 30);
         } else {
             assert!(fill & 255 > 230);
+            assert!(border & 255 < fill & 255);
         }
-        // 39 px line plus 12 px above and below, then a 4 px shadow.
-        assert!(pixel(65, 74) >> 24 > 230);
-        assert!(pixel(65, 75) > pixel(65, 78));
-        assert_ne!(pixel(65, 78), 0);
-        assert_eq!(pixel(65, 79), 0);
+        // 39 px line plus 9 px above and below, then a 4 px shadow.
+        assert!(pixel(65, 68) >> 24 > 210);
+        assert!(pixel(65, 69) > pixel(65, 72));
+        assert_ne!(pixel(65, 72), 0);
+        assert_eq!(pixel(65, 73), 0);
     }
     Ok(())
 }
@@ -348,10 +352,40 @@ fn erasing_one_card_preserves_the_other_and_ignores_misses() -> Result<()> {
 }
 
 #[test]
+fn text_scale_changes_explicit_and_default_sizes_but_not_strokes() -> Result<()> {
+    let mut scaled = Ink::new(480, 240).with_text_scale(150);
+    let mut expected = Ink::new(480, 240);
+    for (y, size, rendered) in [(40, Some(20), 30), (140, None, 39)] {
+        let mut cmd = json!({"type":"computer.ink","tool":"text1","points":[[80,y]],"text":"Note"});
+        if let Some(size) = size {
+            cmd["size"] = json!(size);
+        }
+        scaled.apply(&cmd)?;
+        cmd["size"] = json!(rendered);
+        expected.apply(&cmd)?;
+    }
+    let pen = json!({"type":"pen","points":[[10,10],[40,40]],"size":4});
+    scaled.apply(&pen)?;
+    expected.apply(&pen)?;
+    assert!(pixels(&scaled)? == pixels(&expected)?);
+    Ok(())
+}
+
+#[test]
+fn small_text_still_groups_consecutive_lines_in_video_coordinates() -> Result<()> {
+    let mut ink = Ink::new(480, 240).with_text_scale(50);
+    for y in [40, 80] {
+        ink.apply(&json!({"type":"text1","points":[[96,y]],"text":"hello"}))?;
+    }
+    assert_eq!(card_count(&ink), 1);
+    Ok(())
+}
+
+#[test]
 fn only_consecutive_stacked_replies_share_a_card() -> Result<()> {
     let reply = |x, y| json!({"type":"text1","points":[[x,y]],"text":"hello"});
     for (middle, last, expected) in [
-        (reply(96, 40), None, 2),
+        (reply(96, 40), None, 1), // A same-anchor replacement.
         (reply(380, 60), Some(reply(96, 80)), 3),
         (reply(96, 80), Some(reply(96, 80)), 2),
         (
@@ -392,18 +426,17 @@ fn dark_replies_use_light_backgrounds_and_dark_text() -> Result<()> {
 }
 
 #[test]
-fn wider_reply_at_the_same_anchor_covers_old_glyphs() -> Result<()> {
+fn reply_at_the_same_anchor_replaces_old_glyphs() -> Result<()> {
     let reply =
         |text| json!({"type":"text1","size":28,"color":"cyan","points":[[96,40]],"text":text});
     let mut ink = Ink::new(480, 240);
     ink.apply(&reply("OLD"))?;
-    ink.apply(&reply("NEW VALUE"))?;
-    let mut single = Ink::new(480, 240);
-    single.apply(&reply("NEW VALUE"))?;
-    for (old, new) in pixels(&ink)?.iter().zip(pixels(&single)?) {
-        if new >> 24 == 255 {
-            assert_eq!(*old, new);
-        }
+    for text in ["NEW VALUE", "OK"] {
+        ink.apply(&reply(text))?;
+        let mut single = Ink::new(480, 240);
+        single.apply(&reply(text))?;
+        assert_eq!(card_count(&ink), 1);
+        assert!(pixels(&ink)? == pixels(&single)?);
     }
     Ok(())
 }
@@ -427,9 +460,10 @@ fn separate_card_backgrounds_never_cover_glyphs_on_transparent_or_opaque_canvas(
     let mut opaque = Pixmap::new(960, 320).unwrap();
     opaque.fill(background);
     ink.paint(&mut opaque)?;
-    // Card 2's interior background below card 1's text (row 80) must be black, not blue.
+    // A little of the underlying blue canvas shows through the second card.
     let p = opaque.pixel(110, 80).unwrap();
-    assert_eq!((p.red(), p.green(), p.blue(), p.alpha()), (0, 0, 0, 255));
+    assert_eq!(p.alpha(), 255);
+    assert!(p.red() > 0 && p.red() <= p.blue() && p.blue() < 10);
     // Card 1's cyan glyphs must still be intact on the opaque canvas too.
     let mut opaque_before = Pixmap::new(960, 320).unwrap();
     opaque_before.fill(background);
@@ -450,6 +484,7 @@ fn desktop_reply_at_1080p_uses_native_glyphs_even_after_pen_and_partial_erase() 
         image.pixels().as_chunks::<1920>().0[y_range]
             .iter()
             .flat_map(|row| row.iter())
+            .filter(|p| p.blue() > p.red())
             .map(|p| p.blue())
             .filter(|&b| b > 0)
             .collect::<Vec<_>>()
@@ -468,9 +503,9 @@ fn desktop_reply_at_1080p_uses_native_glyphs_even_after_pen_and_partial_erase() 
             .as_chunks::<1920>()
             .0
             .iter()
-            .filter(|row| row.iter().any(|p| p.alpha() == 255))
+            .filter(|row| row.iter().any(|p| p.alpha() > 210))
             .count();
-        assert!((58..=66).contains(&height), "pill height {height}");
+        assert!((50..=59).contains(&height), "pill height {height}");
 
         let mut reference = Pixmap::new(64, 64).unwrap();
         TextBlock::styled("H", font_px, 64, Weight::MEDIUM, 1.36)?.draw(
@@ -482,6 +517,7 @@ fn desktop_reply_at_1080p_uses_native_glyphs_even_after_pen_and_partial_erase() 
         let expected: Vec<_> = reference
             .pixels()
             .iter()
+            .filter(|p| p.blue() > p.red())
             .map(|p| p.blue())
             .filter(|&b| b > 0)
             .collect();
@@ -511,6 +547,7 @@ fn attached_and_standalone_labels_render_crisp_at_hidpi() -> Result<()> {
     let got: Vec<_> = frame
         .pixels()
         .iter()
+        .filter(|p| p.blue() > p.red())
         .map(|p| p.blue())
         .filter(|&b| b > 0)
         .collect();
@@ -524,6 +561,7 @@ fn attached_and_standalone_labels_render_crisp_at_hidpi() -> Result<()> {
     let expected: Vec<_> = reference
         .pixels()
         .iter()
+        .filter(|p| p.blue() > p.red())
         .map(|p| p.blue())
         .filter(|&b| b > 0)
         .collect();
@@ -543,7 +581,7 @@ fn desktop_card_wraps_long_text_and_widens_huge_replies() -> Result<()> {
         .as_chunks::<1920>()
         .0
         .iter()
-        .filter_map(|row| row.iter().rposition(|p| p.blue() > 0))
+        .filter_map(|row| row.iter().rposition(|p| p.blue() > p.red()))
         .max()
         .unwrap()
         + 1
@@ -562,7 +600,7 @@ fn desktop_card_wraps_long_text_and_widens_huge_replies() -> Result<()> {
         .as_chunks::<1920>()
         .0
         .iter()
-        .filter_map(|row| row.iter().rposition(|p| p.blue() > 0))
+        .filter_map(|row| row.iter().rposition(|p| p.blue() > p.red()))
         .max()
         .unwrap()
         + 1;
@@ -651,14 +689,18 @@ fn stacked_replies_match_one_card_down_to_the_descenders() -> Result<()> {
     let mut stacked = compare(&[(40, line), (78, line), (120, line)])?;
     let frame = pixels(&stacked)?;
     for row in 0..26 {
-        let start = (49 + row) * 960;
+        let start = (46 + row) * 960;
         for offset in [26, 52] {
             let other = start + offset * 960;
             assert!(
                 frame[start..start + 960]
                     .iter()
                     .zip(&frame[other..other + 960])
-                    .all(|(a, b)| a & 255 == b & 255)
+                    .all(|(a, b)| {
+                        // Ignore the neutral border when comparing glyphs.
+                        let cyan = |p: &u32| (p & 255).saturating_sub((p >> 16) & 255);
+                        cyan(a) == cyan(b)
+                    })
             );
         }
     }
