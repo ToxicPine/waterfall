@@ -60,9 +60,16 @@ waterfall.nixosModules.default
 
 ## Try screen ink
 
-If the extension isn’t active, log out and back in, then enable
-**Waterfall Click-Through Overlay** in Extensions. Open **Waterfall**
-from Activities.
+If the extension isn’t active, enable **Waterfall Click-Through Overlay**
+in GNOME Extensions or run
+
+```sh
+gnome-extensions enable waterfall@toxicpine.github.io
+```
+
+If GNOME can’t find the extension, sign out and back in, then try again.
+
+Open **Waterfall** from Activities.
 
 1. Waterfall can use your existing Codex ChatGPT login. Otherwise, choose
    **Sign In with ChatGPT**. Check the microphone toggle before sharing.
