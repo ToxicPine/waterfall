@@ -729,3 +729,42 @@ msgstr "Versuchen Sie es erneut, aktivieren Sie „Fernsteuerung erlauben“ und
 
 msgid "Model ID (blank for default)"
 msgstr "Modell-ID (leer für Standard)"
+
+msgid "Open Latest Release"
+msgstr "Neueste Version öffnen"
+
+msgid "Check for Updates"
+msgstr "Nach Updates suchen"
+
+msgid "Checking for Updates…"
+msgstr "Suche nach Updates…"
+
+msgid "Waterfall {version} is up to date"
+msgstr "Waterfall {version} ist aktuell"
+
+msgid "Download Update"
+msgstr "Update herunterladen"
+
+msgid "Downloading Update…"
+msgstr "Update wird heruntergeladen…"
+
+msgid "Restart & Update"
+msgstr "Neu starten und aktualisieren"
+
+msgid "Finish the current session first"
+msgstr "Zuerst die aktuelle Sitzung beenden"
+
+msgid "Update ready"
+msgstr "Update bereit"
+
+msgid "Update failed. Try again."
+msgstr "Update fehlgeschlagen. Erneut versuchen."
+
+msgid "Update failed"
+msgstr "Update fehlgeschlagen"
+
+msgid "Update available"
+msgstr "Update verfügbar"
+
+msgid "Waterfall is up to date"
+msgstr "Waterfall ist aktuell"

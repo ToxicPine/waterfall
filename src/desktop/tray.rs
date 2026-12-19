@@ -5,6 +5,10 @@ use ksni::{MenuItem, TrayMethods, menu::StandardItem};
 
 struct Tray {
     input: relm4::Sender<Msg>,
+    #[cfg(feature = "appimage")]
+    update_input: relm4::Sender<updates::Input>,
+    #[cfg(feature = "appimage")]
+    update: Option<updates::Row>,
 }
 
 impl Tray {
@@ -29,6 +33,17 @@ impl ksni::Tray for Tray {
     }
     fn icon_name(&self) -> String {
         format!("{APP_ID}-symbolic")
+    }
+
+    #[cfg(feature = "appimage")]
+    // Portable images have no icon in the desktop's search path.
+    fn icon_theme_path(&self) -> String {
+        crate::environment::get()
+            .appimage
+            .as_ref()
+            .filter(|image| image.update_dir.is_none())
+            .map(|image| image.root.to_string_lossy().into_owned())
+            .unwrap_or_default()
     }
 
     // Pixel-only hosts cannot recolor an SVG. Use the logo’s alpha mask.
@@ -56,17 +71,39 @@ impl ksni::Tray for Tray {
     }
 
     fn menu(&self) -> Vec<MenuItem<Self>> {
-        vec![
-            Self::action(tr("Show Controls"), Action::Show),
-            MenuItem::Separator,
-            Self::action(tr("Quit Waterfall"), Action::Quit),
-        ]
+        let mut items = vec![Self::action(tr("Show Controls"), Action::Show)];
+        #[cfg(feature = "appimage")]
+        if let Some(row) = &self.update {
+            let choice = row.choice;
+            items.push(
+                StandardItem {
+                    label: row.title.into(),
+                    enabled: choice.is_some(),
+                    activate: Box::new(move |tray: &mut Self| {
+                        if let Some(choice) = choice {
+                            let _ = tray.update_input.send(updates::Input::Activate(choice));
+                        }
+                    }),
+                    ..Default::default()
+                }
+                .into(),
+            );
+        }
+        items.push(MenuItem::Separator);
+        items.push(Self::action(tr("Quit Waterfall"), Action::Quit));
+        items
     }
 }
 
 impl Desktop {
     pub(super) fn start_tray(&self, sender: &ComponentSender<Self>) {
+        #[cfg(feature = "appimage")]
+        let mut rows = self.updates.model().rows.subscribe();
         let tray = Tray {
+            #[cfg(feature = "appimage")]
+            update: rows.borrow_and_update().clone(),
+            #[cfg(feature = "appimage")]
+            update_input: self.updates.sender().clone(),
             input: sender.input_sender().clone(),
         };
         sender.command(move |_, shutdown| async move {
@@ -74,7 +111,20 @@ impl Desktop {
             let Ok(handle) = tray.assume_sni_available(true).spawn().await else {
                 return;
             };
+            #[cfg(not(feature = "appimage"))]
             shutdown.wait().await;
+            #[cfg(feature = "appimage")]
+            shutdown
+                .register(async {
+                    while rows.changed().await.is_ok() {
+                        let update = rows.borrow_and_update().clone();
+                        if handle.update(|tray| tray.update = update).await.is_none() {
+                            break;
+                        }
+                    }
+                })
+                .drop_on_shutdown()
+                .await;
             handle.shutdown().await;
         });
     }

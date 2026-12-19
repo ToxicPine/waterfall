@@ -41,10 +41,19 @@ pub(crate) fn get() -> &'static Environment {
     STARTUP.as_ref().expect("invalid startup environment")
 }
 
+#[cfg(feature = "appimage")]
+pub(crate) struct AppImage {
+    pub path: PathBuf,
+    pub root: PathBuf,
+    pub update_dir: Option<PathBuf>,
+}
+
 // Deliberately no Debug. The snapshot contains credentials and process secrets.
 pub(crate) struct Environment {
     pub credentials: Option<Credentials>,
     pub home: Option<PathBuf>,
+    #[cfg(feature = "appimage")]
+    pub appimage: Option<AppImage>,
     pub codex_home: Option<PathBuf>,
     pub config_home: Option<PathBuf>,
     pub config_dirs: Vec<PathBuf>,
@@ -142,6 +151,14 @@ impl Environment {
         };
         Ok(Self {
             credentials,
+            #[cfg(feature = "appimage")]
+            appimage: absolute("WATERFALL_APPIMAGE")
+                .zip(absolute("WATERFALL_APPDIR"))
+                .map(|(path, root)| AppImage {
+                    path,
+                    root,
+                    update_dir: absolute("WATERFALL_UPDATE_DIR"),
+                }),
             config_home: xdg("XDG_CONFIG_HOME", ".config"),
             data_home: xdg("XDG_DATA_HOME", ".local/share"),
             state_home: xdg("XDG_STATE_HOME", ".local/state"),
@@ -162,6 +179,14 @@ impl Environment {
                 // Credentials belong to the signaling process only. An inherited
                 // Wayland file descriptor is also specific to this process.
                 for key in [ENV_ACCESS_TOKEN, ENV_ACCOUNT_ID, "WAYLAND_SOCKET"] {
+                    vars.remove(OsStr::new(key));
+                }
+                #[cfg(feature = "appimage")]
+                for key in [
+                    "WATERFALL_APPIMAGE",
+                    "WATERFALL_UPDATE_DIR",
+                    "WATERFALL_APPDIR",
+                ] {
                     vars.remove(OsStr::new(key));
                 }
                 vars

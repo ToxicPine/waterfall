@@ -16,6 +16,7 @@ if [[ ${1-} != --private-display ]]; then
     isolated=(env -i "${schemas[@]}" HOME="$root" XDG_RUNTIME_DIR="$root" XDG_CONFIG_DIRS="$root/etc/xdg" PATH="${WATERFALL_TEST_PATH:-/usr/bin:/bin}" \
         FONTCONFIG_FILE="${WATERFALL_TEST_FONTCONFIG_FILE:-${FONTCONFIG_FILE:-/etc/fonts/fonts.conf}}" \
         WATERFALL_TEST_BINARY="${WATERFALL_TEST_BINARY:-target/debug/waterfall}" \
+        WATERFALL_TEST_APPIMAGE="${WATERFALL_TEST_APPIMAGE:-0}" \
         GSK_RENDERER=cairo GDK_BACKEND=x11 GTK_A11Y=none \
         "${bus[@]}" -- xvfb-run -a)
     "${isolated[@]}" -s '-screen 0 1280x720x24 -nolisten tcp -extension XTEST' bash "$0" --private-display --no-input
@@ -33,7 +34,10 @@ enabled() {
         --method org.gtk.Actions.Describe "$1" | grep -q '((true,'
 }
 if [[ ${2-} == --no-input ]]; then
-    WATERFALL_ACCESS_TOKEN=offline-test "$binary" --trace /dev/null/invalid 2>"$HOME/blocked.log" &
+    # Simulate AppRun even for a native build. Environment variables alone
+    # must never turn a package-managed installation into a self-updater.
+    WATERFALL_APPIMAGE="$HOME/waterfall" WATERFALL_APPDIR="$HOME" WATERFALL_UPDATE_DIR="$HOME" \
+        WATERFALL_ACCESS_TOKEN=offline-test "$binary" --trace /dev/null/invalid 2>"$HOME/blocked.log" &
     pid=$!
     trap 'kill "$pid" 2>/dev/null || true' EXIT
     gdbus wait --session --timeout 6 "$id"
@@ -52,6 +56,11 @@ if [[ ${2-} == --no-input ]]; then
     menu=$(gdbus call --session --dest "$tray" --object-path /MenuBar \
         --method com.canonical.dbusmenu.GetLayout -- 0 -1 "['label']")
     [[ $menu == *'Show Controls'*'Quit Waterfall'* ]]
+    if [[ $WATERFALL_TEST_APPIMAGE == 1 ]]; then
+        [[ $menu == *'Check for Updates'* ]]
+    else
+        [[ $menu != *'Check for Updates'* ]]
+    fi
     gapplication action "$id" quit
     wait "$pid"
     trap - EXIT
