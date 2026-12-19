@@ -59,6 +59,7 @@ pub(crate) fn install_extension_into(extensions_dir: &Path) -> Result<PathBuf> {
     fs::create_dir_all(&target).with_context(|| format!("Creating {}", target.display()))?;
     fs::write(target.join("metadata.json"), EXTENSION_METADATA)?;
     fs::write(target.join("extension.js"), EXTENSION_JS)?;
+    fs::write(target.join("LICENSE"), include_str!("../../../LICENSE"))?;
     Ok(target)
 }
 

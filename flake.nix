@@ -77,6 +77,7 @@
             fileset = pkgs.lib.fileset.unions [
               ./Cargo.toml
               ./Cargo.lock
+              ./LICENSE
               ./build.rs
               ./po
               ./vendor/webrtc-sctp
@@ -103,6 +104,7 @@
           '';
           postInstall = ''
             cp -r packaging/share "$out/"
+            install -Dm644 LICENSE "$out/share/licenses/waterfall/LICENSE"
           '';
           preFixup = ''
             gappsWrapperArgs+=(

@@ -15,6 +15,7 @@ in
       runHook preInstall
       install -Dm644 -t "$out/share/gnome-shell/extensions/${metadata.uuid}" \
         metadata.json extension.js
+      install -Dm644 ${../LICENSE} "$out/share/licenses/gnome-shell-extension-waterfall/LICENSE"
       runHook postInstall
     '';
 
