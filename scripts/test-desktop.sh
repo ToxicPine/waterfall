@@ -58,12 +58,26 @@ if [[ ${2-} == --no-input ]]; then
     # a host that starts later, even when desktop control is unavailable.
     tray="org.kde.StatusNotifierItem-${pid}-1"
     gdbus wait --session --timeout 6 "${tray}"
+    tray_property() {
+        gdbus call --session --dest "${tray}" --object-path /StatusNotifierItem \
+            --method org.freedesktop.DBus.Properties.Get org.kde.StatusNotifierItem "$1"
+    }
+    icon=$(tray_property IconName)
+    [[ ${icon} == "(<'${id}-symbolic'>,)" ]]
+    theme=$(tray_property IconThemePath)
     menu=$(gdbus call --session --dest "${tray}" --object-path /MenuBar \
         --method com.canonical.dbusmenu.GetLayout -- 0 -1 "['label']")
     [[ ${menu} == *'Show Controls'*'Quit Waterfall'* ]]
     if [[ ${WATERFALL_TEST_APPIMAGE} == 1 ]]; then
+        [[ ${theme} == "(<'${HOME}'>,)" ]]
         [[ ${menu} == *'Check for Updates'* ]]
     else
+        # Cargo builds may have no installed icons. The Nix check runs the
+        # packaged binary with a private HOME and no desktop icon cache.
+        icons="${binary%/bin/*}/share/icons/hicolor/scalable/apps"
+        if [[ -f ${icons}/${id}-symbolic.svg ]]; then
+            [[ ${theme} == "(<'${icons}'>,)" ]]
+        fi
         [[ ${menu} != *'Check for Updates'* ]]
     fi
     gapplication action "${id}" quit

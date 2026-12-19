@@ -2,9 +2,11 @@
 //! queue as the controls, including Quit's session cleanup.
 use super::*;
 use ksni::{MenuItem, TrayMethods, menu::StandardItem};
+use std::path::PathBuf;
 
 struct Tray {
     input: relm4::Sender<Msg>,
+    icon_dir: Option<PathBuf>,
     #[cfg(feature = "appimage")]
     update_input: relm4::Sender<updates::Input>,
     #[cfg(feature = "appimage")]
@@ -12,6 +14,24 @@ struct Tray {
 }
 
 impl Tray {
+    // A running GNOME Shell can still see only the previous installation's
+    // color icon. Let AppIndicator look up the symbolic SVG in this build.
+    fn icon_dir() -> Option<PathBuf> {
+        #[cfg(feature = "appimage")]
+        if let Some(image) = &crate::environment::get().appimage {
+            return Some(image.root.clone());
+        }
+
+        let exe = std::env::current_exe().ok()?;
+        let dir = exe
+            .parent()?
+            .parent()?
+            .join("share/icons/hicolor/scalable/apps");
+        dir.join(format!("{APP_ID}-symbolic.svg"))
+            .is_file()
+            .then_some(dir)
+    }
+
     fn action(label: &'static str, action: Action) -> MenuItem<Self> {
         StandardItem {
             label: label.into(),
@@ -35,15 +55,12 @@ impl ksni::Tray for Tray {
         format!("{APP_ID}-symbolic")
     }
 
-    #[cfg(feature = "appimage")]
-    // Portable images have no icon in the desktop's search path.
     fn icon_theme_path(&self) -> String {
-        crate::environment::get()
-            .appimage
-            .as_ref()
-            .filter(|image| image.update_dir.is_none())
-            .map(|image| image.root.to_string_lossy().into_owned())
+        self.icon_dir
+            .as_deref()
+            .and_then(|dir| dir.to_str())
             .unwrap_or_default()
+            .to_owned()
     }
 
     // Pixel-only hosts cannot recolor an SVG. Use the logo’s alpha mask.
@@ -100,6 +117,7 @@ impl Desktop {
         #[cfg(feature = "appimage")]
         let mut rows = self.updates.model().rows.subscribe();
         let tray = Tray {
+            icon_dir: Tray::icon_dir(),
             #[cfg(feature = "appimage")]
             update: rows.borrow_and_update().clone(),
             #[cfg(feature = "appimage")]

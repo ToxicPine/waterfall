@@ -228,6 +228,7 @@
             grep -Fxq "Icon=$id" "$share/applications/$id.desktop"
             test -s "$share/icons/hicolor/256x256/apps/$id.png"
             test -s "$share/icons/hicolor/scalable/apps/$id.svg"
+            test -s "$share/icons/hicolor/scalable/apps/$id-symbolic.svg"
             appstreamcli validate --no-net "$share"/metainfo/*.metainfo.xml
             bash ${./scripts/test-desktop.sh}
             touch "$out"
