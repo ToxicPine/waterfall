@@ -13,6 +13,7 @@ if [ "$#" -eq 1 ] && [ "$1" = --install ]; then
         install -Dm755 "$APPIMAGE" "$target"
     fi
     install -Dm644 "$APPDIR/$id.png" "$data/icons/hicolor/256x256/apps/$id.png"
+    install -Dm644 "$APPDIR/$id.svg" "$data/icons/hicolor/scalable/apps/$id.svg"
     mkdir -p "$data/applications"
     # Quote the absolute path for Desktop Entry Exec, independent of PATH.
     executable=$(printf '%s' "$target" | sed 's/\\/\\\\\\\\/g; s/["$`]/\\\\&/g; s/%/%%/g')

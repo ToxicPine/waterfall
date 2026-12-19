@@ -147,6 +147,7 @@ impl Component for Desktop {
     type Widgets = DesktopWidgets;
     type Root = gtk::ApplicationWindow;
     fn init_root() -> Self::Root {
+        gtk::Window::set_default_icon_name(APP_ID);
         window("Waterfall")
     }
     fn init(

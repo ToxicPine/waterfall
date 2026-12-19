@@ -68,13 +68,9 @@ pub(super) enum SettingsEvent {
 private_messages!(Settings, SettingsEvent);
 
 impl Preferences {
-    // The pill must stay usable while Preferences is open. Let Adwaita
-    // present the dialog in its own window and share application actions.
+    // Keep the controls usable while Preferences is open.
     fn present(&self) {
         self.prefs.present(None::<&gtk::Widget>);
-        if let Some(window) = self.prefs.root().and_downcast::<gtk::Window>() {
-            window.set_application(Some(&relm4::main_application()));
-        }
     }
     pub(super) fn active(dialog: &adw::PreferencesDialog) -> bool {
         dialog
@@ -135,6 +131,13 @@ impl AsyncComponent for Preferences {
         prefs: Self::Root,
         sender: AsyncComponentSender<Self>,
     ) -> AsyncComponentParts<Self> {
+        // Register Adwaita's standalone window before it maps so GNOME can
+        // identify it even when the controls are hidden.
+        prefs.connect_root_notify(|prefs| {
+            if let Some(window) = prefs.root().and_downcast::<gtk::Window>() {
+                window.set_application(Some(&relm4::main_application()));
+            }
+        });
         // The component owns its rows for the application lifetime. Keep
         // their standalone window, including navigation and search state.
         prefs.connect_close_attempt(|prefs| {

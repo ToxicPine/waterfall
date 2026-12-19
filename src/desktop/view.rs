@@ -143,7 +143,6 @@ pub(super) fn window(title: &str) -> gtk::ApplicationWindow {
         .default_width(1)
         .default_height(1)
         .title(title)
-        .icon_name(APP_ID)
         .hide_on_close(true)
         .resizable(false)
         .decorated(false)

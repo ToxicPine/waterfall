@@ -37,7 +37,7 @@ if [[ ${2-} == --no-input ]]; then
     pid=$!
     trap 'kill "$pid" 2>/dev/null || true' EXIT
     gdbus wait --session --timeout 6 "$id"
-    for attempt in {1..60}; do
+    for _ in {1..60}; do
         enabled settings && break
         sleep .1
     done
@@ -95,12 +95,12 @@ if [[ ${2-} == --live-editor ]]; then
     pid=$!
     pill=$(wait_window Waterfall)
     start_sharing() {
-        for attempt in {1..60}; do
+        for _ in {1..60}; do
             enabled toggle && break
             sleep .1
         done
         gapplication action "$id" toggle
-        for attempt in {1..60}; do
+        for _ in {1..60}; do
             enabled command && return
             sleep .1
         done
@@ -136,7 +136,7 @@ if [[ ${2-} == --live-editor ]]; then
     grep -q 'Copy prompt' "$HOME/notifications"
     key=$(grep -Eo '[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}' "$HOME/notifications" | tail -1)
     gapplication action "$id" copy-prompt "'$key'"
-    for attempt in {1..30}; do
+    for _ in {1..30}; do
         copied=$(xclip -selection clipboard -o 2>/dev/null || true)
         [[ $copied == 'private draft'* ]] && break
         sleep .1
@@ -172,7 +172,7 @@ if [[ ${2-} == --live-editor ]]; then
     [[ $(height "$editor") -gt $single ]]
     printf '%s\n' '{"tokens":{"access_token":"offline-other","account_id":"other"}}' >"$HOME/.codex/auth.json"
     # Account changes are detected by the read-only account monitor.
-    for attempt in {1..90}; do
+    for _ in {1..90}; do
         xdotool search --onlyvisible --name '^Waterfall Command$' >/dev/null || break
         sleep .2
     done
@@ -222,15 +222,15 @@ chmod 600 "$HOME/.codex/auth.json"
 "$binary" --trace /dev/null/invalid 2>"$HOME/log" &
 pid=$!
 pill=$(wait_window Waterfall)
-for attempt in {1..50}; do
-    grep -q 'Couldn’t check your account' "$HOME/notifications" && break
+for _ in {1..50}; do
+    grep -q "Couldn’t check your account" "$HOME/notifications" && break
     sleep .1
 done
-grep -q 'Couldn’t check your account' "$HOME/notifications"
+grep -q "Couldn’t check your account" "$HOME/notifications"
 ! grep -q 'Sign-in expired' "$HOME/notifications" || exit 1
 ! enabled toggle || exit 1
 printf '%s\n' '{"tokens":{"access_token":"offline-test","account_id":"fake"}}' >"$HOME/.codex/auth.json"
-for attempt in {1..100}; do
+for _ in {1..100}; do
     enabled toggle && break
     sleep .2
 done
@@ -246,6 +246,8 @@ xdotool key ctrl+comma
 settings=$(wait_window 'Preferences')
 sleep .3
 [[ $(xdotool getwindowfocus) == "$settings" ]]
+# A standalone Preferences window needs its own identity when the controls are hidden.
+xprop -id "$settings" _GTK_APPLICATION_ID | grep -Fq "\"$id\""
 xdotool key ctrl+w
 sleep .3
 ! xdotool search --onlyvisible --name '^Preferences$' || exit 1
