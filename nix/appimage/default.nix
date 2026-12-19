@@ -8,6 +8,7 @@
   shellcheck,
   python3,
   zsync,
+  zsync2,
   runtime,
   bubblewrap,
   gnomeExtension,
@@ -19,7 +20,7 @@
   repo = lib.removePrefix "https://github.com/" waterfall.meta.homepage;
   updateInformation = "gh-releases-zsync|${lib.replaceStrings ["/"] ["|"] repo}|latest|Waterfall-*-${arch}.AppImage.zsync";
   downloadUrl = "${waterfall.meta.homepage}/releases/download/v${waterfall.version}/${filename}";
-  closure = closureInfo {rootPaths = [waterfall];};
+  closure = closureInfo {rootPaths = [waterfall zsync2];};
 in
   runCommand filename {
     nativeBuildInputs = [
@@ -47,6 +48,7 @@ in
       ${gnomeExtension}/share/gnome-shell/extensions/"$extension"/* \
       ${gnomeExtension}/share/licenses/gnome-shell-extension-waterfall/LICENSE
     ln -s ${lib.getExe waterfall} appdir/entrypoint
+    ln -s ${lib.getExe zsync2} appdir/zsync2
     ln -s ${desktopId}.png appdir/.DirIcon
 
     # Keep absolute /nix/store paths, then add the AppDir at the image root.
