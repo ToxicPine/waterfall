@@ -1,5 +1,9 @@
 # Waterfall
 
+> [!WARNING]
+> As of December 2026, [Skydive is unavailable on ChatGPT Pro in the EEA, UK, and Switzerland](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows).
+> If you get `403 Forbidden` outside the US, connecting to a US VPN server may help.
+
 Waterfall is an unofficial Linux desktop client for OpenAI Skydive. Ask it to
 point something out, write a note on screen, or click and type in an app.
 While sharing, Skydive can see and control your desktop.
