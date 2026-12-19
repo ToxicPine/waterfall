@@ -52,8 +52,9 @@ shadowing the system version with
 | Preferences | Ctrl+, | Super+Shift+, |
 | Show controls | Ctrl+H | Super+Shift+F |
 
-The controls open at the top center of the current monitor. Drag them to
-move them. Hiding the controls with Ctrl+W leaves sharing active.
+The controls open at the top center of the current monitor. Drag them where
+you want them. They follow you between workspaces and keep their position.
+**Ctrl+W** hides them on every workspace without stopping sharing.
 
 When the controls show **Sharing**, open the command editor and press Enter
 to send a request. Shift+Enter inserts a newline. Ctrl+W in the editor keeps

@@ -48,6 +48,7 @@ export default class WaterfallOverlayExtension extends Extension {
             return;
         win.make_above();
         if (path === controls) {
+            this._followWorkspace(win);
             // Position once on map. Leave the user free to drag the controls.
             const monitor = global.display.get_current_monitor();
             if (Main.layoutManager.monitors[monitor]) {
@@ -68,6 +69,33 @@ export default class WaterfallOverlayExtension extends Extension {
         this._unmanaged = win.connect('unmanaged', () => this._forgetEditor());
         this._placeEditor();
         Main.activateWindow(win);
+    }
+
+    _followWorkspace(win) {
+        this._forgetControls();
+        const manager = global.workspace_manager;
+        const follow = () => {
+            const active = manager.get_active_workspace();
+            if (!win.located_on_workspace(active))
+                win.change_workspace(active);
+        };
+        // Mutter chooses the destination's focus before workspace-switched.
+        // Moving earlier can give the controls focus instead of the user's app.
+        this._controls = {
+            win,
+            switched: manager.connect('workspace-switched', follow),
+            unmanaged: win.connect('unmanaged', () => this._forgetControls()),
+        };
+        follow();
+    }
+
+    _forgetControls() {
+        if (!this._controls)
+            return;
+        const {win, switched, unmanaged} = this._controls;
+        global.workspace_manager.disconnect(switched);
+        win.disconnect(unmanaged);
+        this._controls = null;
     }
 
     _forgetEditor() {
@@ -100,11 +128,13 @@ export default class WaterfallOverlayExtension extends Extension {
             return;
         const ids = this._actions.get_action_state('window-ids').deepUnpack();
         this._windows = ids.map(id => `${APP_PATH}/window/${id}`);
-        // GTK can map before the action list arrives. In the overview, a
-        // visible window's actor can be unmapped while GNOME shows its clone.
+        // On extension startup the controls may be on another workspace.
+        // Only adopt the command editor if it is already visible here.
+        const [controls] = this._windows;
         for (const actor of global.get_window_actors()) {
-            if (actor.visible && !actor.meta_window.minimized)
-                this._mapped(actor.meta_window);
+            const win = actor.meta_window;
+            if ((actor.visible && !win.minimized) || win.get_gtk_window_object_path() === controls)
+                this._mapped(win);
         }
     }
 
@@ -139,6 +169,7 @@ export default class WaterfallOverlayExtension extends Extension {
     }
 
     _release() {
+        this._forgetControls();
         this._forgetEditor();
         this._windows = null;
         this._owner = null;
