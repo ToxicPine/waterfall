@@ -120,6 +120,20 @@
             platforms = pkgs.lib.platforms.linux;
           };
         };
+        # Disallow service activation on the private test bus. Loading the
+        # host session.conf can start a document portal and mount it in HOME.
+        testBus = pkgs.writeText "waterfall-test-bus.conf" ''
+          <busconfig>
+            <type>session</type>
+            <listen>unix:tmpdir=/tmp</listen>
+            <auth>EXTERNAL</auth>
+            <policy context="default">
+              <allow send_destination="*" eavesdrop="true"/>
+              <allow eavesdrop="true"/>
+              <allow own="*"/>
+            </policy>
+          </busconfig>
+        '';
         desktopTestTools = with pkgs; [
           bash
           coreutils
@@ -150,7 +164,7 @@
         shellHook = ''
           export WATERFALL_TEST_SCHEMA_DIR="${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}/glib-2.0/schemas"
           export WATERFALL_TEST_FONTCONFIG_FILE="${testFonts}"
-          export WATERFALL_TEST_DBUS_CONFIG="${pkgs.dbus}/share/dbus-1/session.conf"
+          export WATERFALL_TEST_DBUS_CONFIG="${testBus}"
           export WATERFALL_TEST_PATH="${pkgs.lib.makeBinPath desktopTestTools}"
           export LD_LIBRARY_PATH="''${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}${pkgs.lib.makeLibraryPath uiLibs}"
         '';
@@ -182,7 +196,7 @@
             nativeBuildInputs = [pkgs.desktop-file-utils pkgs.appstream];
             WATERFALL_TEST_BINARY = "${waterfall}/bin/waterfall";
             WATERFALL_TEST_PATH = pkgs.lib.makeBinPath desktopTestTools;
-            WATERFALL_TEST_DBUS_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
+            WATERFALL_TEST_DBUS_CONFIG = testBus;
             FONTCONFIG_FILE = testFonts;
           } ''
             share=${waterfall}/share
