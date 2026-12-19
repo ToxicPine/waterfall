@@ -213,8 +213,18 @@ impl Component for Desktop {
         self.update(msg, sender, root);
     }
     fn update(&mut self, msg: Msg, sender: ComponentSender<Self>, _: &Self::Root) {
+        let previous = self.account_watch();
         if let Err(e) = self.handle(msg, &sender) {
             self.fail(tr("Request failed"), e);
+        }
+        // Start polling only after the desktop accepts an account or finishes
+        // cleanup. A change of identity also replaces the monitor's binding.
+        let next = self.account_watch();
+        if previous != next {
+            self.account.emit(match next {
+                Some((watching, _)) => Login::Watch(watching, self.opts.accounts.clone()),
+                None => Login::StopWatching,
+            });
         }
         self.remote.changed(&self.state, None);
     }
@@ -390,6 +400,12 @@ impl Desktop {
         }
         Ok(())
     }
+    fn account_watch(&self) -> Option<(account::Watching, u64)> {
+        self.state
+            .watching()
+            .map(|watching| (watching, self.account_epoch))
+    }
+
     fn account_status(
         &mut self,
         status: AuthStatus,
@@ -414,12 +430,10 @@ impl Desktop {
             }
             return Ok(());
         }
-        if was_signed_in
-            && self.state.run().is_some()
-            && status
-                .summary()
-                .is_none_or(|s| s.expired || !self.opts.accounts.matches_identity(s))
-        {
+        let usable = status.usable();
+        let changed =
+            was_signed_in && usable.is_none_or(|s| !self.opts.accounts.matches_identity(s));
+        if changed && self.state.run().is_some() {
             self.lose_access(sender);
             return Ok(());
         }
@@ -442,8 +456,7 @@ impl Desktop {
         } else if matches!(status, AuthStatus::SignedOut) {
             self.app.withdraw_notification("account");
         }
-        let usable = status.summary().filter(|s| !s.expired);
-        if was_signed_in && usable.is_none_or(|s| !self.opts.accounts.matches_identity(s)) {
+        if changed {
             self.clear_account(sender);
         } else {
             self.restart_wake(sender);
@@ -465,8 +478,11 @@ impl Desktop {
             AccountEvent::Status(status) => {
                 if matches!(
                     self.state,
-                    AppState::Checking | AppState::SignedOut | AppState::SigningIn { .. }
-                ) && status.summary().is_some_and(|s| !s.expired)
+                    AppState::Checking
+                        | AppState::SignedOut
+                        | AppState::Unavailable
+                        | AppState::SigningIn(_)
+                ) && status.usable().is_some()
                 {
                     self.state = AppState::Checking;
                     let epoch = self.account_epoch;
@@ -477,23 +493,24 @@ impl Desktop {
                     self.account_status(status, Ok(()), sender)?;
                 }
             }
-            AccountEvent::SigningIn
-                if matches!(
-                    self.state,
-                    AppState::SignedOut
-                        | AppState::RequiresSignIn
-                        | AppState::Ready(_)
-                        | AppState::Blocked(_)
-                ) =>
-            {
+            AccountEvent::SigningIn => {
                 let switching = self.state.signed_in();
-                self.state = AppState::SigningIn {
-                    recovering: matches!(self.state, AppState::RequiresSignIn),
-                };
-                if switching {
-                    self.clear_account(sender);
-                } else {
-                    self.restart_wake(sender);
+                if self.state.begin_sign_in() {
+                    if switching {
+                        self.clear_account(sender);
+                    } else {
+                        self.restart_wake(sender);
+                    }
+                }
+            }
+            AccountEvent::Cancelled if self.state.abort_sign_in() => {
+                // Never re-read credentials that the server already rejected.
+                match self.state {
+                    AppState::RequiresSignIn => self.account.emit(Login::Expired),
+                    AppState::SignedOut => self
+                        .account
+                        .emit(Login::Inspect(self.opts.accounts.clone())),
+                    _ => {}
                 }
             }
             AccountEvent::SignedOut if self.state.lose_access() => {
@@ -503,14 +520,11 @@ impl Desktop {
                 "Enter the code shown in Waterfall at auth.openai.com/codex/device",
             )),
             AccountEvent::AccessLost => self.lose_access(sender),
-            AccountEvent::SignInFailed(error)
-                if matches!(self.state, AppState::SigningIn { .. }) =>
-            {
-                self.state.account_changed(&AuthStatus::SignedOut);
+            AccountEvent::SignInFailed(error) if self.state.abort_sign_in() => {
                 self.fail(tr("Sign-in failed"), error);
             }
             AccountEvent::Failed(stage, error) => self.fail(stage, error),
-            AccountEvent::SigningIn | AccountEvent::SignInFailed(_) | AccountEvent::SignedOut => {}
+            AccountEvent::Cancelled | AccountEvent::SignInFailed(_) | AccountEvent::SignedOut => {}
         }
         Ok(())
     }
@@ -566,8 +580,10 @@ impl Desktop {
         tracing::warn!(session = self.serial, "account access lost");
         self.sign_in_notice();
         self.clear_account(sender);
-        self.account.emit(Login::Invalidate {
-            stopping: self.state.run().is_some(),
+        self.account.emit(if self.state.run().is_some() {
+            Login::Stopping
+        } else {
+            Login::Expired
         });
     }
 

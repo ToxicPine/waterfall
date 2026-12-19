@@ -208,7 +208,7 @@ impl Desktop {
         }
         let lost = matches!(self.state, AppState::RequiresSignIn);
         if lost {
-            self.account.emit(Login::Invalidate { stopping: false });
+            self.account.emit(Login::Expired);
         }
         if let Some(draft) = self.pending_draft.take()
             && !lost

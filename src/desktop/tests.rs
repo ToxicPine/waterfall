@@ -1,5 +1,77 @@
 use super::*;
 use crate::auth::{AccountSummary, AuthSource};
+use account::{Response, Watching};
+
+fn account_summary() -> AccountSummary {
+    AccountSummary {
+        source: AuthSource::CodexAppServer,
+        email: None,
+        plan: None,
+        account_id: Some("original".into()),
+        can_sign_out: false,
+        needs_refresh: false,
+        expired: false,
+    }
+}
+
+fn unavailable() -> AuthStatus {
+    AuthStatus::Unavailable(anyhow::anyhow!("provider timeout"))
+}
+
+#[test]
+fn monitor_reports_changes_once_and_rechecks_the_same_account_after_an_outage() {
+    let mut accounts = auth::Accounts::default();
+    let summary = account_summary();
+    accounts.bind(&summary);
+    let same = || AuthStatus::SignedIn(summary.clone());
+    assert!(Watching::SignedIn.observe(&accounts, same(), 7).is_none());
+    assert!(matches!(
+        Watching::SignedIn.observe(&accounts, unavailable(), 7),
+        Some(Response::Status(7, AuthStatus::Unavailable(_)))
+    ));
+    assert!(
+        Watching::Unavailable
+            .observe(&accounts, unavailable(), 8)
+            .is_none()
+    );
+    assert!(matches!(
+        Watching::Unavailable.observe(&accounts, same(), 8),
+        Some(Response::Status(8, AuthStatus::SignedIn(s))) if accounts.matches_identity(&s)
+    ));
+    let other = AccountSummary {
+        account_id: Some("other".into()),
+        ..summary
+    };
+    for watching in [Watching::SignedIn, Watching::Unavailable] {
+        assert!(matches!(
+            watching.observe(&accounts, AuthStatus::SignedIn(other.clone()), 9),
+            Some(Response::Status(9, AuthStatus::SignedIn(s))) if s == other
+        ));
+    }
+}
+
+#[test]
+fn only_a_previously_usable_account_can_lose_access() {
+    let mut accounts = auth::Accounts::default();
+    let mut summary = account_summary();
+    accounts.bind(&summary);
+    summary.expired = true;
+    let expired = || AuthStatus::SignedIn(summary.clone());
+    for status in [AuthStatus::SignedOut, expired()] {
+        assert!(matches!(
+            Watching::SignedIn.observe(&accounts, status, 7),
+            Some(Response::Lost(7))
+        ));
+    }
+    assert!(matches!(
+        Watching::Unavailable.observe(&accounts, AuthStatus::SignedOut, 8),
+        Some(Response::Status(8, AuthStatus::SignedOut))
+    ));
+    assert!(matches!(
+        Watching::Unavailable.observe(&accounts, expired(), 8),
+        Some(Response::Status(8, AuthStatus::SignedIn(s))) if s.expired
+    ));
+}
 
 #[test]
 fn controls_require_a_usable_sign_in() {
@@ -8,15 +80,8 @@ fn controls_require_a_usable_sign_in() {
     state.account_changed(&AuthStatus::SignedOut);
     assert!(state.shows_login());
     assert!(!state.allows(Action::Toggle));
-    let mut summary = AccountSummary {
-        source: AuthSource::CodexAppServer,
-        email: None,
-        plan: None,
-        account_id: None,
-        can_sign_out: false,
-        needs_refresh: false,
-        expired: true,
-    };
+    let mut summary = account_summary();
+    summary.expired = true;
     state.account_changed(&AuthStatus::SignedIn(summary.clone()));
     assert!(!state.signed_in());
     summary.expired = false;
@@ -167,23 +232,19 @@ async fn unavailable_credentials_stop_sharing_but_allow_reinspection() -> Result
     let mut state = AppState::Ready(state::Access::External);
     state.start(|| run(7))?;
     state.run_mut().unwrap().phase = SessionPhase::Live;
-    let status = AuthStatus::Unavailable(anyhow::anyhow!("provider timeout"));
-    assert!(state.account_changed(&status));
+    assert_eq!(state.watching(), Some(Watching::SignedIn));
+    assert!(state.account_changed(&unavailable()));
     assert!(!state.signed_in());
     assert!(!state.allows(Action::Toggle));
     assert!(state.run().is_some());
+    assert_eq!(state.watching(), None);
+    assert!(!state.account_changed(&AuthStatus::SignedIn(account_summary())));
     assert!(state.finish(7));
     assert!(state.shows_login());
-    assert!(!matches!(state, AppState::RequiresSignIn));
-    assert!(state.account_changed(&AuthStatus::SignedIn(AccountSummary {
-        source: AuthSource::CodexAppServer,
-        email: None,
-        plan: None,
-        account_id: None,
-        can_sign_out: false,
-        needs_refresh: false,
-        expired: false,
-    })));
+    assert!(matches!(state, AppState::Unavailable));
+    assert_eq!(state.watching(), Some(Watching::Unavailable));
+    assert!(state.account_changed(&AuthStatus::SignedIn(account_summary())));
+    assert_eq!(state.watching(), Some(Watching::SignedIn));
     assert!(state.allows(Action::Toggle));
     assert!(state.run().is_none());
     Ok(())
@@ -230,10 +291,30 @@ async fn quitting_during_revocation_still_waits_for_cleanup() -> Result<()> {
 
 #[test]
 fn cancelling_reauthentication_does_not_reenable_rejected_credentials() {
-    let mut state = AppState::SigningIn { recovering: true };
-    assert!(state.account_changed(&AuthStatus::SignedOut));
+    let mut state = AppState::RequiresSignIn;
+    assert!(state.begin_sign_in());
+    assert!(state.abort_sign_in());
     assert!(matches!(state, AppState::RequiresSignIn));
+    assert!(!state.account_changed(&unavailable()));
+    assert!(!state.account_changed(&AuthStatus::SignedIn(account_summary())));
+    assert_eq!(state.watching(), None);
     assert!(!state.allows(Action::Toggle));
+}
+
+#[test]
+fn aborting_sign_in_resumes_only_an_existing_outage_watch() {
+    let mut state = AppState::Checking;
+    assert!(state.account_changed(&unavailable()));
+    assert!(state.shows_login());
+    assert!(state.begin_sign_in());
+    assert_eq!(state.watching(), None);
+    assert!(state.abort_sign_in());
+    assert_eq!(state.watching(), Some(Watching::Unavailable));
+    assert!(state.account_changed(&AuthStatus::SignedOut));
+    assert!(state.begin_sign_in());
+    assert!(state.abort_sign_in());
+    assert!(matches!(state, AppState::SignedOut));
+    assert_eq!(state.watching(), None);
 }
 
 #[test]

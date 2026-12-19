@@ -179,6 +179,10 @@ pub(crate) enum AuthStatus {
 }
 
 impl AuthStatus {
+    pub fn usable(&self) -> Option<&AccountSummary> {
+        self.summary().filter(|s| !s.expired)
+    }
+
     pub fn summary(&self) -> Option<&AccountSummary> {
         match self {
             Self::SignedIn(summary) => Some(summary),
@@ -893,35 +897,8 @@ async fn lookup(env: &ResolveEnv, mode: Lookup) -> Result<(Credentials, AccountS
         return Ok(external_account(creds.clone(), "", env.now()));
     }
 
-    if let Some(path) = &env.local_auth_path {
-        let slot = TokenSlot {
-            path,
-            profile: env.profile.as_ref(),
-        };
-        if let Some(mut stored) = slot.load().context(AccountUnavailable)? {
-            if mode == Lookup::Connect
-                && !stored.refresh_token.is_empty()
-                && stored.needs_refresh_at(env.now())
-            {
-                let _guard = refresh_lock().lock().await;
-                stored = slot
-                    .load()
-                    .context(AccountUnavailable)?
-                    .context(SignInRequired)?;
-                if stored.needs_refresh_at(env.now()) {
-                    ensure!(!stored.refresh_token.is_empty(), SignInRequired);
-                    let refreshed = refresh_tokens(&env.oauth, &stored)
-                        .await
-                        .context("Could not refresh the saved ChatGPT sign-in")?;
-                    slot.save_refresh(&stored, &refreshed)?;
-                    stored = refreshed;
-                }
-            }
-            let source = AuthSource::LocalAuth(path.clone());
-            let summary = stored.summary(source.clone(), env.now(), true);
-            let creds = Credentials::new(stored.access_token, stored.account_id, source)?;
-            return Ok((creds, summary));
-        }
+    if let Some(account) = lookup_local(env, mode).await? {
+        return Ok(account);
     }
     ensure!(env.profile.is_none(), SignInRequired);
 
@@ -932,6 +909,45 @@ async fn lookup(env: &ResolveEnv, mode: Lookup) -> Result<(Credentials, AccountS
             error.context(AccountUnavailable)
         }
     })
+}
+
+async fn lookup_local(
+    env: &ResolveEnv,
+    mode: Lookup,
+) -> Result<Option<(Credentials, AccountSummary)>> {
+    let Some(path) = &env.local_auth_path else {
+        return Ok(None);
+    };
+    let slot = TokenSlot {
+        path,
+        profile: env.profile.as_ref(),
+    };
+    let Some(mut stored) = slot.load().context(AccountUnavailable)? else {
+        return Ok(None);
+    };
+    if mode == Lookup::Connect
+        && !stored.refresh_token.is_empty()
+        && stored.needs_refresh_at(env.now())
+    {
+        let _guard = refresh_lock().lock().await;
+        // A concurrent connection may have refreshed or replaced this login.
+        stored = slot
+            .load()
+            .context(AccountUnavailable)?
+            .context(SignInRequired)?;
+        if stored.needs_refresh_at(env.now()) {
+            ensure!(!stored.refresh_token.is_empty(), SignInRequired);
+            let refreshed = refresh_tokens(&env.oauth, &stored)
+                .await
+                .context("Could not refresh the saved ChatGPT sign-in")?;
+            slot.save_refresh(&stored, &refreshed)?;
+            stored = refreshed;
+        }
+    }
+    let source = AuthSource::LocalAuth(path.clone());
+    let summary = stored.summary(source.clone(), env.now(), true);
+    let creds = Credentials::new(stored.access_token, stored.account_id, source)?;
+    Ok(Some((creds, summary)))
 }
 
 async fn lookup_codex(env: &ResolveEnv) -> Result<(Credentials, AccountSummary)> {

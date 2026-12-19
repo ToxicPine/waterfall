@@ -1,5 +1,6 @@
 //! The active state owns the session. A late account lookup cannot replace it,
 //! and the only way back to Ready is after the worker has finished cleanup.
+use super::account::Watching;
 use super::tr;
 use super::{Action, ActiveSession, AuthStatus, Phase, SessionPhase};
 use anyhow::{Result, bail, ensure};
@@ -18,13 +19,20 @@ pub(super) enum AfterStop {
     Quit,
 }
 
+/// Where an unsuccessful sign-in leaves the desktop.
+#[derive(Clone, Copy)]
+pub(super) enum SignInFallback {
+    SignedOut,
+    Unavailable,
+    RequiresSignIn,
+}
+
 pub(super) enum AppState {
     Checking,
     SignedOut,
     RequiresSignIn,
-    SigningIn {
-        recovering: bool,
-    },
+    Unavailable,
+    SigningIn(SignInFallback),
     EditingProfile {
         access: Access,
         blocked: bool,
@@ -61,6 +69,37 @@ impl AppState {
         )
     }
 
+    pub fn watching(&self) -> Option<Watching> {
+        match self {
+            Self::Unavailable => Some(Watching::Unavailable),
+            _ if self.signed_in() => Some(Watching::SignedIn),
+            _ => None,
+        }
+    }
+
+    pub fn begin_sign_in(&mut self) -> bool {
+        let fallback = match self {
+            Self::RequiresSignIn => SignInFallback::RequiresSignIn,
+            Self::Unavailable => SignInFallback::Unavailable,
+            Self::SignedOut | Self::Ready(_) | Self::Blocked(_) => SignInFallback::SignedOut,
+            _ => return false,
+        };
+        *self = Self::SigningIn(fallback);
+        true
+    }
+
+    pub fn abort_sign_in(&mut self) -> bool {
+        let Self::SigningIn(fallback) = self else {
+            return false;
+        };
+        *self = match fallback {
+            SignInFallback::RequiresSignIn => Self::RequiresSignIn,
+            SignInFallback::Unavailable => Self::Unavailable,
+            SignInFallback::SignedOut => Self::SignedOut,
+        };
+        true
+    }
+
     pub fn blocked(&self) -> bool {
         matches!(
             self,
@@ -80,7 +119,8 @@ impl AppState {
             self,
             Self::SignedOut
                 | Self::RequiresSignIn
-                | Self::SigningIn { .. }
+                | Self::Unavailable
+                | Self::SigningIn(_)
                 | Self::Active {
                     after: AfterStop::SignIn,
                     ..
@@ -102,14 +142,15 @@ impl AppState {
             self,
             Self::Checking
                 | Self::SignedOut
-                | Self::SigningIn { .. }
+                | Self::Unavailable
+                | Self::SigningIn(_)
                 | Self::Ready(_)
                 | Self::Blocked(_)
         ) {
             return false;
         }
-        *self = match status.summary() {
-            Some(s) if !s.expired => {
+        *self = match status.usable() {
+            Some(s) => {
                 let access = if s.can_sign_out {
                     Access::Local
                 } else {
@@ -121,7 +162,7 @@ impl AppState {
                     Self::Ready(access)
                 }
             }
-            _ if matches!(self, Self::SigningIn { recovering: true }) => Self::RequiresSignIn,
+            None if matches!(status, AuthStatus::Unavailable(_)) => Self::Unavailable,
             _ => Self::SignedOut,
         };
         true
@@ -184,9 +225,7 @@ impl AppState {
     // Revoke UI access immediately. An active worker still owns cleanup.
     pub fn lose_access(&mut self) -> bool {
         match self {
-            Self::Ready(_) | Self::Blocked(_) | Self::SigningIn { .. } => {
-                *self = Self::RequiresSignIn
-            }
+            Self::Ready(_) | Self::Blocked(_) | Self::SigningIn(_) => *self = Self::RequiresSignIn,
             Self::Active {
                 after: after @ AfterStop::Ready(_),
                 ..
@@ -215,7 +254,7 @@ impl AppState {
             AfterStop::Ready(access) => Self::Ready(access),
             AfterStop::Quit => Self::Exiting,
             AfterStop::SignIn => Self::RequiresSignIn,
-            AfterStop::Recheck => Self::SignedOut,
+            AfterStop::Recheck => Self::Unavailable,
         };
         true
     }

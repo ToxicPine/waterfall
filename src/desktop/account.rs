@@ -18,7 +18,7 @@ pub(super) fn label(summary: &auth::AccountSummary) -> String {
 pub(super) struct Account {
     accounts: Accounts,
     epoch: u64,
-    watch: CancellationToken,
+    watch: Option<CancellationToken>,
     phase: LoginPhase,
     chooser: Option<adw::AlertDialog>,
 }
@@ -28,7 +28,7 @@ enum LoginPhase {
     Idle,
     Finishing,
     Expired,
-    Retry,
+    SignInFailed,
     Pending {
         cancel: CancellationToken,
         browser: Option<String>,
@@ -43,7 +43,7 @@ impl LoginPhase {
             Self::Idle => tr("Sign In with ChatGPT"),
             Self::Expired => tr("Sign In Again"),
             Self::Finishing => tr("Stopping…"),
-            Self::Retry => tr("Try Signing In Again"),
+            Self::SignInFailed => tr("Try Signing In Again"),
             Self::Pending {
                 code: Some(code), ..
             } => code,
@@ -67,12 +67,37 @@ impl LoginPhase {
             self,
             Self::Idle
                 | Self::Expired
-                | Self::Retry
+                | Self::SignInFailed
                 | Self::Pending {
                     browser: Some(_),
                     ..
                 }
         )
+    }
+}
+
+/// The last observation accepted by the desktop. A recovered identity needs
+/// a fresh desktop check even when it matches the previously bound account.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Watching {
+    SignedIn,
+    Unavailable,
+}
+
+impl Watching {
+    pub(super) fn observe(
+        self,
+        accounts: &Accounts,
+        status: AuthStatus,
+        epoch: u64,
+    ) -> Option<Response> {
+        match (self, &status) {
+            (Self::Unavailable, AuthStatus::Unavailable(_)) => None,
+            (Self::SignedIn, AuthStatus::SignedIn(s)) if s.expired => Some(Response::Lost(epoch)),
+            (Self::SignedIn, AuthStatus::SignedIn(s)) if accounts.matches_identity(s) => None,
+            (Self::SignedIn, AuthStatus::SignedOut) => Some(Response::Lost(epoch)),
+            _ => Some(Response::Status(epoch, status)),
+        }
     }
 }
 
@@ -83,7 +108,10 @@ pub(super) enum Login {
     Click,
     Cancel,
     SignOut,
-    Invalidate { stopping: bool },
+    Stopping,
+    Expired,
+    Watch(Watching, Accounts),
+    StopWatching,
 }
 
 pub(super) enum Response {
@@ -96,6 +124,7 @@ pub(super) enum Response {
 pub(super) enum AccountEvent {
     Status(AuthStatus),
     SigningIn,
+    Cancelled,
     SignInFailed(anyhow::Error),
     DeviceInstructions,
     AccessLost,
@@ -154,7 +183,7 @@ impl Component for Account {
         let model = Account {
             accounts: accounts.clone(),
             epoch: 0,
-            watch: CancellationToken::new(),
+            watch: None,
             phase: LoginPhase::Checking,
             chooser: None,
         };
@@ -176,15 +205,25 @@ impl Component for Account {
                     Response::Status(epoch, auth::inspect_status_for(&accounts).await)
                 });
             }
-            Login::Unavailable(error) => self.status(AuthStatus::Unavailable(error), &sender),
-            Login::Invalidate { stopping } => {
+            Login::Unavailable(error) => self.apply_status(AuthStatus::Unavailable(error), &sender),
+            Login::Stopping => {
                 self.cancel();
-                self.phase = if stopping {
-                    LoginPhase::Finishing
-                } else {
-                    LoginPhase::Expired
-                };
+                self.phase = LoginPhase::Finishing;
             }
+            Login::Expired => {
+                self.cancel();
+                self.phase = LoginPhase::Expired;
+            }
+            Login::Watch(watching, accounts)
+                if !matches!(self.phase, LoginPhase::Pending { .. }) =>
+            {
+                self.accounts = accounts;
+                if watching == Watching::SignedIn {
+                    self.phase = LoginPhase::Idle;
+                }
+                self.monitor(&sender, watching);
+            }
+            Login::StopWatching if self.watch.is_some() => self.cancel(),
             Login::Click => match &self.phase {
                 LoginPhase::Pending {
                     browser: Some(url), ..
@@ -196,7 +235,7 @@ impl Component for Account {
                         ));
                     }
                 }
-                LoginPhase::Idle | LoginPhase::Expired | LoginPhase::Retry => {
+                LoginPhase::Idle | LoginPhase::Expired | LoginPhase::SignInFailed => {
                     self.choose_method(&sender)
                 }
                 _ => {}
@@ -241,7 +280,7 @@ impl Component for Account {
             Login::Cancel if matches!(self.phase, LoginPhase::Pending { .. }) => {
                 self.cancel();
                 self.phase = LoginPhase::Idle;
-                sender.input(Login::Inspect(self.accounts.clone()));
+                let _ = sender.output(AccountEvent::Cancelled);
             }
             _ => {}
         }
@@ -249,7 +288,7 @@ impl Component for Account {
     fn update_cmd(&mut self, msg: Response, sender: ComponentSender<Self>, _: &Self::Root) {
         match msg {
             Response::Status(epoch, status) if epoch == self.epoch => {
-                self.status(status, &sender);
+                self.apply_status(status, &sender);
             }
             Response::Progress(epoch, progress) if epoch == self.epoch => {
                 let LoginPhase::Pending { browser, code, .. } = &mut self.phase else {
@@ -279,10 +318,10 @@ impl Component for Account {
                 let _ = sender.output(AccountEvent::AccessLost);
             }
             Response::Done(epoch, result) if epoch == self.epoch => match result {
-                Ok(summary) => self.status(AuthStatus::SignedIn(summary), &sender),
+                Ok(summary) => self.apply_status(AuthStatus::SignedIn(summary), &sender),
                 Err(error) => {
                     self.cancel();
-                    self.phase = LoginPhase::Retry;
+                    self.phase = LoginPhase::SignInFailed;
                     let _ = sender.output(AccountEvent::SignInFailed(error));
                 }
             },
@@ -292,27 +331,26 @@ impl Component for Account {
 }
 
 impl Account {
-    fn status(&mut self, status: AuthStatus, sender: &ComponentSender<Self>) {
+    fn apply_status(&mut self, status: AuthStatus, sender: &ComponentSender<Self>) {
         self.cancel();
-        self.phase = LoginPhase::Idle;
-        match &status {
-            AuthStatus::SignedIn(summary) if summary.expired => self.phase = LoginPhase::Expired,
-            AuthStatus::SignedIn(summary) => {
-                self.accounts.bind(summary);
-                self.monitor(sender, false);
-            }
-            AuthStatus::Unavailable(_) => self.monitor(sender, true),
-            AuthStatus::SignedOut => {}
-        }
+        self.phase = if status.summary().is_some_and(|s| s.expired) {
+            LoginPhase::Expired
+        } else {
+            LoginPhase::Idle
+        };
         let _ = sender.output(AccountEvent::Status(status));
     }
 
     // Inspection never refreshes tokens or opens a browser. The epoch prevents
     // an old profile's in-flight lookup from invalidating its replacement.
-    fn monitor(&mut self, sender: &ComponentSender<Self>, retrying: bool) {
+    fn monitor(&mut self, sender: &ComponentSender<Self>, watching: Watching) {
+        let watch = CancellationToken::new();
+        if let Some(previous) = self.watch.replace(watch.clone()) {
+            previous.cancel();
+            self.epoch += 1;
+        }
         let epoch = self.epoch;
         let accounts = self.accounts.clone();
-        let watch = self.watch.clone();
         sender.command(move |tx, shutdown| {
             shutdown
                 .register(async move {
@@ -322,22 +360,10 @@ impl Account {
                             _ = tokio::time::sleep(Duration::from_secs(15)) => {}
                         }
                         let status = auth::inspect_status_for(&accounts).await;
-                        // Report an outage once. Recovery must recheck desktop access,
-                        // even if the provider returns the very same account.
-                        let response = match &status {
-                            AuthStatus::Unavailable(_) if retrying => continue,
-                            AuthStatus::Unavailable(_) => Response::Status(epoch, status),
-                            AuthStatus::SignedIn(s) if !s.expired => {
-                                if !retrying && accounts.matches_identity(s) {
-                                    continue;
-                                }
-                                Response::Status(epoch, status)
-                            }
-                            _ if retrying => Response::Status(epoch, status),
-                            _ => Response::Lost(epoch),
-                        };
-                        let _ = tx.send(response);
-                        return;
+                        if let Some(response) = watching.observe(&accounts, status, epoch) {
+                            let _ = tx.send(response);
+                            return;
+                        }
                     }
                 })
                 .drop_on_shutdown()
@@ -379,8 +405,9 @@ impl Account {
         if let Some(dialog) = self.chooser.take() {
             dialog.close();
         }
-        self.watch.cancel();
-        self.watch = CancellationToken::new();
+        if let Some(watch) = self.watch.take() {
+            watch.cancel();
+        }
         self.epoch += 1;
         if let LoginPhase::Pending { cancel, .. } = &self.phase {
             cancel.cancel();
