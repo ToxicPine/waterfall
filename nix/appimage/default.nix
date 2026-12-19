@@ -5,7 +5,7 @@
   runCommand,
   closureInfo,
   squashfsTools,
-  shellcheck,
+  checkedAppRun,
   python3,
   zsync,
   zsync2,
@@ -25,27 +25,24 @@ in
   runCommand filename {
     nativeBuildInputs = [
       squashfsTools
-      shellcheck
       zsync
       (python3.withPackages (p: [p.pyelftools]))
     ];
     passthru = {inherit updateInformation downloadUrl;};
   } ''
-    shellcheck --shell=sh ${./AppRun}
     test -x ${lib.getExe waterfall}
     python ${./update-info.py} ${runtime} runtime ${lib.escapeShellArg updateInformation}
 
-    mkdir -p "$out" appdir
-    install -m755 ${./AppRun} appdir/AppRun
+    mkdir -p "''${out:?}" appdir
+    install -m755 ${checkedAppRun} appdir/AppRun
     install -m755 ${bubblewrap}/bin/bwrap appdir/bwrap
     install -m644 ${./LICENSE} appdir/LICENSE
     install -m644 ${waterfall}/share/applications/${desktopId}.desktop appdir/
     install -m644 ${waterfall}/share/icons/hicolor/256x256/apps/${desktopId}.png appdir/
     install -m644 ${waterfall}/share/icons/hicolor/scalable/apps/${desktopId}.svg appdir/
     install -m644 ${waterfall}/share/icons/hicolor/scalable/apps/${desktopId}-symbolic.svg appdir/
-    extension=${gnomeExtension.extensionUuid}
-    install -Dm644 -t "appdir/extensions/$extension" \
-      ${gnomeExtension}/share/gnome-shell/extensions/"$extension"/* \
+    install -Dm644 -t "appdir/extensions/${gnomeExtension.extensionUuid}" \
+      ${gnomeExtension}/share/gnome-shell/extensions/"${gnomeExtension.extensionUuid}"/* \
       ${gnomeExtension}/share/licenses/gnome-shell-extension-waterfall/LICENSE
     ln -s ${lib.getExe waterfall} appdir/entrypoint
     ln -s ${lib.getExe zsync2} appdir/zsync2
@@ -53,19 +50,20 @@ in
 
     # Keep absolute /nix/store paths, then add the AppDir at the image root.
     mapfile -t store_paths < ${closure}/store-paths
-    image="$out/${filename}"
+    image="''${out}/${filename}"
+    offset=$(stat -c%s runtime)
     unset SOURCE_DATE_EPOCH
     args=(
-      -offset "$(stat -c%s runtime)" -all-root -no-xattrs
+      -offset "''${offset}" -all-root -no-xattrs
       -mkfs-time 1 -all-time 1 -b 1M -comp zstd -Xcompression-level 15
-      -processors "$NIX_BUILD_CORES" -no-progress -quiet
+      -processors "''${NIX_BUILD_CORES:?}" -no-progress -quiet
     )
-    mksquashfs "''${store_paths[@]}" "$image" -no-strip -noappend "''${args[@]}"
-    mksquashfs appdir "$image" -no-recovery "''${args[@]}"
-    dd if=runtime of="$image" conv=notrunc status=none
-    chmod 755 "$image"
-    touch -d @1 "$image"
-    zsyncmake -u ${lib.escapeShellArg downloadUrl} -o "$image.zsync" "$image"
-    cd "$out"
+    mksquashfs "''${store_paths[@]}" "''${image}" -no-strip -noappend "''${args[@]}"
+    mksquashfs appdir "''${image}" -no-recovery "''${args[@]}"
+    dd if=runtime of="''${image}" conv=notrunc status=none
+    chmod 755 "''${image}"
+    touch -d @1 "''${image}"
+    zsyncmake -u ${lib.escapeShellArg downloadUrl} -o "''${image}.zsync" "''${image}"
+    cd "''${out}" || exit 1
     sha256sum ${filename} ${filename}.zsync > SHA256SUMS
   ''

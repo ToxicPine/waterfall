@@ -155,11 +155,24 @@
           xprop
           xvfb-run
         ];
+        checkedAppRun =
+          pkgs.runCommand "AppRun" {
+            nativeBuildInputs = [pkgs.shellcheck];
+          } ''
+            scripts=(${./nix/appimage/AppRun} ${./scripts}/*.sh)
+            if grep -nE '^[[:space:]]*#[[:space:]]*shellcheck[[:space:]].*disable=' "''${scripts[@]}"; then
+              echo "Remove inline ShellCheck suppressions" >&2
+              exit 1
+            fi
+            shellcheck --norc --enable=all --severity=style --check-sourced --external-sources "''${scripts[@]}"
+            install -m755 ${./nix/appimage/AppRun} "''${out:?}"
+          '';
         devPackages =
           [
             pkgs.cmake
             pkgs.python3
             pkgs.alejandra
+            pkgs.shellcheck
             toolchain
             pkgs.nasm
             pkgs.pkg-config
@@ -185,6 +198,7 @@
           done
           touch "$out"
         '';
+        checks.shellcheck = checkedAppRun;
         checks.waterfall = waterfall;
         checks.nixos-module = import ./nix/check-module.nix {
           inherit nixpkgs pkgs system;
@@ -221,7 +235,7 @@
         packages = {
           inherit waterfall pot;
           appimage = pkgs.callPackage ./nix/appimage {
-            inherit gnomeExtension;
+            inherit checkedAppRun gnomeExtension;
             waterfall = rustPlatform.buildRustPackage (waterfallAttrs // {buildFeatures = ["appimage"];});
             runtime = pkgs.pkgsStatic.callPackage "${nix-appimage}/runtimes/appimage-type2-runtime" {};
             bubblewrap = pkgs.pkgsStatic.bubblewrap;

@@ -25,7 +25,9 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
       - name: Check the release tag
-        run: test "$GITHUB_REF_NAME" = "v$(nix eval --raw .#waterfall.version)"
+        run: |
+          version=$(nix eval --raw .#waterfall.version)
+          test "${GITHUB_REF_NAME:?}" = "v${version}"
       - name: Build and test the AppImage
         run: |
           nix build .#appimage
@@ -51,7 +53,7 @@ jobs:
         run: |
           cat Waterfall-*/SHA256SUMS > SHA256SUMS
           flags=()
-          if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+          if [[ "${GITHUB_REF_NAME:?}" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY:?}" \
             --verify-tag --generate-notes "${flags[@]}" \
             Waterfall-*/*.AppImage Waterfall-*/*.AppImage.zsync SHA256SUMS
