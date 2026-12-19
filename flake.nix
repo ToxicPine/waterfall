@@ -3,6 +3,10 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+    nix-appimage = {
+      url = "github:pkgforge/nix-appimage/b6e7dfce75e9c37a3cc64af79ea4fa203f0192d9";
+      flake = false;
+    };
     fenix = {
       url = "github:nix-community/fenix";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -13,6 +17,7 @@
     self,
     nixpkgs,
     fenix,
+    nix-appimage,
   }: let
     perSystem = nixpkgs.lib.genAttrs ["x86_64-linux" "aarch64-linux"] (
       system: let
@@ -208,6 +213,11 @@
           '';
         packages = {
           inherit waterfall pot;
+          appimage = pkgs.callPackage ./nix/appimage {
+            inherit waterfall;
+            runtime = pkgs.pkgsStatic.callPackage "${nix-appimage}/runtimes/appimage-type2-runtime" {};
+            bubblewrap = pkgs.pkgsStatic.bubblewrap;
+          };
           gnome-extension = pkgs.callPackage ./nix/gnome-extension.nix {};
           default = waterfall;
           waterfall-rtc = waterfall // {meta = waterfall.meta // {mainProgram = "waterfall-rtc";};};

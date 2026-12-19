@@ -1,0 +1,47 @@
+#!/bin/sh
+# Adapted from ToxicPine/preform-linux and pkgforge/nix-appimage (MIT, see LICENSE).
+set -eu
+: "${APPDIR:?Run Waterfall through its AppImage}"
+
+# Keep ordinary launches portable. Only --install writes to the user's
+# applications menu, which GNOME also uses to identify notifications.
+if [ "$#" -eq 1 ] && [ "$1" = --install ]; then
+    id=io.github.ToxicPine.Waterfall
+    data=${XDG_DATA_HOME:-"$HOME/.local/share"}
+    target="$HOME/.local/bin/waterfall"
+    if [ "${APPIMAGE:?Run --install from the AppImage}" != "$target" ]; then
+        install -Dm755 "$APPIMAGE" "$target"
+    fi
+    install -Dm644 "$APPDIR/$id.png" "$data/icons/hicolor/256x256/apps/$id.png"
+    mkdir -p "$data/applications"
+    # Quote the absolute path for Desktop Entry Exec, independent of PATH.
+    executable=$(printf '%s' "$target" | sed 's/\\/\\\\\\\\/g; s/["$`]/\\\\&/g; s/%/%%/g')
+    {
+        sed '/^Exec=/d' "$APPDIR/$id.desktop"
+        printf 'Exec="%s"' "$executable"
+        if [ -n "${APPIMAGE_EXTRACT_AND_RUN:-}" ]; then
+            printf ' --appimage-extract-and-run'
+        fi
+        printf '\n'
+    } > "$data/applications/$id.desktop"
+    printf 'Installed Waterfall to %s\n' "$target"
+    set -- --install-gnome-extension
+fi
+
+# Expose the bundled closure at its original paths. Keep the host store
+# visible too, so host programs (including the browser) can still start.
+set -- -- "$APPDIR/entrypoint" "$@"
+if [ -d /nix/store ]; then
+    set -- --overlay-src /nix/store --overlay-src "$APPDIR/nix/store" \
+        --ro-overlay /nix/store "$@"
+else
+    set -- --ro-bind "$APPDIR/nix/store" /nix/store "$@"
+fi
+for path in /*; do
+    case "$path" in
+        /dev|/proc) continue ;;
+        /nix) if [ ! -d /nix/store ]; then continue; fi ;;
+    esac
+    set -- --bind-try "$path" "$path" "$@"
+done
+exec "$APPDIR/bwrap" --die-with-parent --proc /proc --dev-bind /dev /dev "$@"

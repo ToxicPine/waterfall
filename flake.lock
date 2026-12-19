@@ -21,6 +21,23 @@
         "type": "github"
       }
     },
+    "nix-appimage": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1751163687,
+        "narHash": "sha256-HePFtWXuzRQXD9+mZ+nPJr1Li6LW5lQ/K/JbhSHb3IU=",
+        "owner": "pkgforge",
+        "repo": "nix-appimage",
+        "rev": "b6e7dfce75e9c37a3cc64af79ea4fa203f0192d9",
+        "type": "github"
+      },
+      "original": {
+        "owner": "pkgforge",
+        "repo": "nix-appimage",
+        "rev": "b6e7dfce75e9c37a3cc64af79ea4fa203f0192d9",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1797024251,
@@ -40,6 +57,7 @@
     "root": {
       "inputs": {
         "fenix": "fenix",
+        "nix-appimage": "nix-appimage",
         "nixpkgs": "nixpkgs"
       }
     },
