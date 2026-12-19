@@ -14,9 +14,10 @@ screen ink, global shortcuts and window placement.
 
 ### AppImage + GNOME extension
 
-Sign in to GitHub and open the latest successful [AppImage build](https://github.com/ToxicPine/waterfall/actions/workflows/appimage.yml).
-Under **Artifacts**, download `Waterfall-x86_64` or `Waterfall-aarch64`
-to match `uname -m`. Unzip it and run these commands in the extracted folder.
+Check [Releases](https://github.com/ToxicPine/waterfall/releases) for the
+`.AppImage` matching `uname -m` (`x86_64` or `aarch64`). If there’s no
+release yet, use the Nix build command below. For a downloaded AppImage,
+run these commands in the download folder.
 
 ```sh
 chmod +x Waterfall-*.AppImage
@@ -26,7 +27,7 @@ chmod +x Waterfall-*.AppImage
 This adds Waterfall to Activities and installs the app and extension for
 your user. Without FUSE, use `APPIMAGE_EXTRACT_AND_RUN=1 ./Waterfall-*.AppImage --install` instead.
 
-To build it yourself on Linux, run `nix build .#appimage` in the checkout,
+To build from source on Linux, run `nix build .#appimage` in the checkout,
 then `./result/Waterfall-*.AppImage --install`.
 
 ### NixOS module

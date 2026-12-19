@@ -2,15 +2,14 @@ name: AppImage
 
 on:
   push:
-    branches: [main]
     tags: ["v*"]
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   build:
+    if: github.event.created
     strategy:
       fail-fast: false
       matrix:
@@ -26,7 +25,6 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
       - name: Check the release tag
-        if: github.ref_type == 'tag'
         run: test "$GITHUB_REF_NAME" = "v$(nix eval --raw .#waterfall.version)"
       - name: Build and test the AppImage
         run: |
@@ -41,7 +39,7 @@ jobs:
 
   release:
     needs: build
-    if: github.event_name == 'push' && github.ref_type == 'tag' && vars.PUBLISH_APPIMAGES == 'true'
+    if: vars.PUBLISH_APPIMAGES == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
