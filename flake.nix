@@ -74,7 +74,9 @@
           libxi
           libxrandr
         ];
-        waterfall = rustPlatform.buildRustPackage {
+        gnomeExtension = pkgs.callPackage ./nix/gnome-extension.nix {};
+        waterfall = rustPlatform.buildRustPackage waterfallAttrs;
+        waterfallAttrs = {
           pname = manifest.name;
           inherit (manifest) version;
           src = pkgs.lib.fileset.toSource {
@@ -153,11 +155,24 @@
           xprop
           xvfb-run
         ];
+        checkedAppRun =
+          pkgs.runCommand "AppRun" {
+            nativeBuildInputs = [pkgs.shellcheck];
+          } ''
+            scripts=(${./nix/appimage/AppRun} ${./scripts}/*.sh)
+            if grep -nE '^[[:space:]]*#[[:space:]]*shellcheck[[:space:]].*disable=' "''${scripts[@]}"; then
+              echo "Remove inline ShellCheck suppressions" >&2
+              exit 1
+            fi
+            shellcheck --norc --enable=all --severity=style --check-sourced --external-sources "''${scripts[@]}"
+            install -m755 ${./nix/appimage/AppRun} "''${out:?}"
+          '';
         devPackages =
           [
             pkgs.cmake
             pkgs.python3
             pkgs.alejandra
+            pkgs.shellcheck
             toolchain
             pkgs.nasm
             pkgs.pkg-config
@@ -183,6 +198,7 @@
           done
           touch "$out"
         '';
+        checks.shellcheck = checkedAppRun;
         checks.waterfall = waterfall;
         checks.nixos-module = import ./nix/check-module.nix {
           inherit nixpkgs pkgs system;
@@ -219,11 +235,12 @@
         packages = {
           inherit waterfall pot;
           appimage = pkgs.callPackage ./nix/appimage {
-            inherit waterfall;
+            inherit checkedAppRun gnomeExtension;
+            waterfall = rustPlatform.buildRustPackage (waterfallAttrs // {buildFeatures = ["appimage"];});
             runtime = pkgs.pkgsStatic.callPackage "${nix-appimage}/runtimes/appimage-type2-runtime" {};
             bubblewrap = pkgs.pkgsStatic.bubblewrap;
           };
-          gnome-extension = pkgs.callPackage ./nix/gnome-extension.nix {};
+          gnome-extension = gnomeExtension;
           default = waterfall;
           waterfall-rtc = waterfall // {meta = waterfall.meta // {mainProgram = "waterfall-rtc";};};
         };

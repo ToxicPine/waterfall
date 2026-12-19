@@ -14,7 +14,15 @@ use crate::{
 };
 use rows::{EditConfig, Feedback, action, group, optional};
 
+pub(super) struct Init {
+    pub opts: Options,
+    #[cfg(feature = "appimage")]
+    pub updates: adw::ActionRow,
+}
+
 pub(super) struct Preferences {
+    #[cfg(feature = "appimage")]
+    updates: adw::ActionRow,
     sender: AsyncComponentSender<Self>,
     opts: Options,
     prefs: adw::PreferencesDialog,
@@ -113,7 +121,7 @@ impl Preferences {
 }
 impl AsyncComponent for Preferences {
     type CommandOutput = Result<crate::audio::AudioDeviceList>;
-    type Init = Options;
+    type Init = Init;
     type Input = Settings;
     type Output = SettingsEvent;
     type Root = adw::PreferencesDialog;
@@ -127,7 +135,7 @@ impl AsyncComponent for Preferences {
             .build()
     }
     async fn init(
-        opts: Options,
+        init: Self::Init,
         prefs: Self::Root,
         sender: AsyncComponentSender<Self>,
     ) -> AsyncComponentParts<Self> {
@@ -150,8 +158,10 @@ impl AsyncComponent for Preferences {
 
         let model = Self {
             sender: sender.clone(),
-            transient: opts.session_context().unwrap_or_default().to_owned(),
-            opts,
+            transient: init.opts.session_context().unwrap_or_default().to_owned(),
+            opts: init.opts,
+            #[cfg(feature = "appimage")]
+            updates: init.updates,
             prefs,
             activity,
             devices: adw::PreferencesGroup::builder()

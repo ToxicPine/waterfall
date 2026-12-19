@@ -33,6 +33,19 @@ The module installs Waterfall for all users. Each user signs in separately.
 Keep credentials and private instructions out of Nix. Other local users can
 read the Nix store.
 
+## Updates and tray
+
+- **NixOS module** — Update Waterfall through your flake.
+- **Installed AppImage** — In **Preferences → General → Application**, choose
+  **Check for Updates**, then **Download Update**. End sharing before choosing
+  **Restart & Update**. Quitting instead discards the download. Waterfall keeps
+  the previous version at `~/.local/bin/waterfall.previous`.
+- **Portable AppImage** — Choose **Open Latest Release** to download a new copy.
+
+Waterfall checks GitHub only when you ask. On GNOME, the optional AppIndicator
+extension puts **Show Controls**, **Quit Waterfall** and any AppImage update
+actions in the top bar. You can use all of them without a tray.
+
 ## GNOME Shell
 
 Both extension options default to false. The extension provides global

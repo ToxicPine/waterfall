@@ -23,6 +23,9 @@ mod preferences;
 mod remote;
 mod session;
 mod state;
+mod tray;
+#[cfg(feature = "appimage")]
+mod updates;
 mod view;
 mod wake;
 
@@ -64,6 +67,8 @@ use view::{
 };
 
 enum Msg {
+    #[cfg(feature = "appimage")]
+    Update(updates::Output),
     Remote(bus::Input),
     Snapshot(u64, Result<String>),
     Action(Action),
@@ -84,6 +89,8 @@ enum Msg {
 private_messages!(Msg);
 
 struct Desktop {
+    #[cfg(feature = "appimage")]
+    updates: Controller<updates::Updater>,
     remote: remote::Remote,
     app: gtk::Application,
     window: gtk::ApplicationWindow,
@@ -169,8 +176,16 @@ impl Component for Desktop {
         let composer = Composer::builder()
             .launch(())
             .forward(input, |(id, text)| Msg::Submit(id, text));
+        #[cfg(feature = "appimage")]
+        let updates = updates::Updater::builder()
+            .launch(())
+            .forward(input, Msg::Update);
         let settings = Preferences::builder()
-            .launch(opts.clone())
+            .launch(preferences::Init {
+                opts: opts.clone(),
+                #[cfg(feature = "appimage")]
+                updates: updates.widget().clone(),
+            })
             .forward(input, Msg::Settings);
         let remote = if opts.allow_multiple {
             remote::Remote::default()
@@ -182,6 +197,8 @@ impl Component for Desktop {
         };
         settings.emit(remote.settings());
         let model = Self {
+            #[cfg(feature = "appimage")]
+            updates,
             remote,
             app,
             window,
@@ -203,6 +220,9 @@ impl Component for Desktop {
             wake_epoch: 0,
             listening: false,
         };
+        if !model.opts.allow_multiple {
+            model.start_tray(&sender);
+        }
         let mut widgets = DesktopWidgets::new(&model, &sender);
         #[cfg(test)]
         offline::switches(&model.app, &model.settings);
@@ -214,6 +234,8 @@ impl Component for Desktop {
         self.update(msg, sender, root);
     }
     fn update(&mut self, msg: Msg, sender: ComponentSender<Self>, _: &Self::Root) {
+        #[cfg(feature = "appimage")]
+        let was_blocked = self.restart_blocked();
         let previous = self.account_watch();
         if let Err(e) = self.handle(msg, &sender) {
             self.fail(tr("Request failed"), e);
@@ -228,6 +250,13 @@ impl Component for Desktop {
             });
         }
         self.remote.changed(&self.state, None);
+        #[cfg(feature = "appimage")]
+        {
+            let blocked = self.restart_blocked();
+            if blocked != was_blocked {
+                self.updates.emit(updates::Input::Busy(blocked));
+            }
+        }
     }
     fn update_view(&self, widgets: &mut Self::Widgets, _: ComponentSender<Self>) {
         widgets.sync(self);
@@ -237,6 +266,8 @@ impl Component for Desktop {
             run.cancel.cancel();
         }
         self.app.withdraw_notification("unsent");
+        #[cfg(feature = "appimage")]
+        self.app.withdraw_notification("update");
         self.remote.shutdown();
         if let Some(wake) = self.wake.take() {
             relm4::spawn(wake.stop());
@@ -291,6 +322,8 @@ impl Desktop {
             }
         }
         match msg {
+            #[cfg(feature = "appimage")]
+            Msg::Update(event) => self.update_event(event, sender)?,
             Msg::Remote(input) => self.remote_input(input, sender)?,
             Msg::Settings(event) => self.settings_event(event, sender)?,
             Msg::DesktopChecked(epoch, status, support)

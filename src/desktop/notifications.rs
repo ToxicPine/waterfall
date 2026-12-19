@@ -35,7 +35,9 @@ impl Desktop {
         action: &str,
     ) {
         let notification = gio::Notification::new(title);
-        notification.set_body(body);
+        if let Some(body) = body {
+            notification.set_body(Some(body));
+        }
         notification.set_default_action(action);
         self.app.send_notification(Some(id), &notification);
     }

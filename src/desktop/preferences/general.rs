@@ -5,6 +5,8 @@ impl Preferences {
         let compositor = crate::backend::display::current_compositor();
         let page = self.page("general", tr("General"), "preferences-system-symbolic");
         let application = group(&page, tr("Application"), "");
+        #[cfg(feature = "appimage")]
+        application.add(&self.updates);
         action(&application, tr("Quit Waterfall"), "quit");
 
         use crate::options::BarTheme;
