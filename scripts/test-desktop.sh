@@ -85,6 +85,108 @@ quit() {
     wait "$pid"
     unset pid
 }
+# Exercise the real editor against the offline peer from test-orchestration.py.
+if [[ ${2-} == --live-editor ]]; then
+    unset WATERFALL_ACCESS_TOKEN
+    mkdir -p "$HOME/.codex"
+    printf '%s\n' '{"tokens":{"access_token":"offline-test","account_id":"fake"}}' >"$HOME/.codex/auth.json"
+    chmod 600 "$HOME/.codex/auth.json"
+    "$binary" --exact desktop::offline::desktop --ignored --nocapture 2>"$HOME/log" &
+    pid=$!
+    pill=$(wait_window Waterfall)
+    start_sharing() {
+        for attempt in {1..60}; do
+            enabled toggle && break
+            sleep .1
+        done
+        gapplication action "$id" toggle
+        for attempt in {1..60}; do
+            enabled command && return
+            sleep .1
+        done
+        return 1
+    }
+    start_sharing
+    xdotool windowactivate --sync "$pill"
+    xdotool key ctrl+l
+    editor=$(wait_window 'Waterfall Command')
+    sleep .25
+    [[ $(xdotool getwindowfocus) == "$editor" ]]
+    single=$(height "$editor")
+    read -r width height < <(xdotool getdisplaygeometry)
+    origin=$(edges "$editor")
+    [[ $origin == "$((width - 16)) $((height - 16))" ]]
+    xdotool type 'private draft'
+    xdotool key shift+Return
+    sleep .25
+    [[ $(height "$editor") -gt $single ]]
+    [[ $(edges "$editor") == "$origin" ]]
+    for i in {1..20}; do
+        xdotool type --delay 1 "Line $i"
+        xdotool key shift+Return
+    done
+    sleep .35
+    [[ $(height "$editor") == 240 ]]
+    [[ $(edges "$editor") == "$origin" ]]
+    gapplication action "$id" toggle
+    sleep .5
+    ! enabled command || exit 1
+    ! xdotool search --onlyvisible --name '^Waterfall Command$' || exit 1
+    grep -q 'Sharing ended. Prompt not sent.' "$HOME/notifications"
+    grep -q 'Copy prompt' "$HOME/notifications"
+    key=$(grep -Eo '[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}' "$HOME/notifications" | tail -1)
+    gapplication action "$id" copy-prompt "'$key'"
+    for attempt in {1..30}; do
+        copied=$(xclip -selection clipboard -o 2>/dev/null || true)
+        [[ $copied == 'private draft'* ]] && break
+        sleep .1
+    done
+    [[ $copied == $'private draft\nLine 1\n'* && $copied == *'Line 20' ]]
+    ! grep -q 'private draft' "$HOME/log" "$HOME/notifications" || exit 1
+    start_sharing
+    gapplication action "$id" command
+    editor=$(wait_window 'Waterfall Command')
+    sleep .25
+    [[ $(height "$editor") == "$single" ]]
+    xdotool type 'new request'
+    xdotool key Return
+    sleep .35
+    ! xdotool search --onlyvisible --name '^Waterfall Command$' || exit 1
+    grep -q 'input received' "$HOME/log"
+    gapplication action "$id" command
+    editor=$(wait_window 'Waterfall Command')
+    sleep .25
+    [[ $(height "$editor") == "$single" ]]
+    [[ $(edges "$editor") == "$origin" ]]
+    # An ordinary dismissal keeps the draft. A switch to a different Codex account
+    # closes the private window and clears the draft before it can be shown again.
+    xdotool type 'first account only'
+    xdotool key shift+Return
+    sleep .3
+    [[ $(height "$editor") -gt $single ]]
+    xdotool key ctrl+w
+    sleep .25
+    gapplication action "$id" command
+    editor=$(wait_window 'Waterfall Command')
+    sleep .25
+    [[ $(height "$editor") -gt $single ]]
+    printf '%s\n' '{"tokens":{"access_token":"offline-other","account_id":"other"}}' >"$HOME/.codex/auth.json"
+    # Account changes are detected by the read-only account monitor.
+    for attempt in {1..90}; do
+        xdotool search --onlyvisible --name '^Waterfall Command$' >/dev/null || break
+        sleep .2
+    done
+    ! xdotool search --onlyvisible --name '^Waterfall Command$' || exit 1
+    # An identity change during sharing requires reauthentication. No
+    # prompt recovery action may carry over to the next account.
+    ! enabled command || exit 1
+    ! enabled toggle || exit 1
+    grep -q 'Sign-in expired' "$HOME/notifications"
+    [[ $(grep -c 'Sharing ended. Prompt not sent.' "$HOME/notifications") == 1 ]]
+    ! grep -q 'first account only' "$HOME/log" "$HOME/notifications" || exit 1
+    quit
+    exit
+fi
 "$binary" --trace /dev/null/invalid 2>"$HOME/login.log" &
 pid=$!
 pill=$(wait_window Waterfall)
@@ -121,11 +223,11 @@ chmod 600 "$HOME/.codex/auth.json"
 pid=$!
 pill=$(wait_window Waterfall)
 for attempt in {1..50}; do
-    grep -q 'Could not read your account' "$HOME/notifications" && break
+    grep -q 'Couldn’t check your account' "$HOME/notifications" && break
     sleep .1
 done
-grep -q 'Could not read your account' "$HOME/notifications"
-! grep -q 'Your sign-in is no longer valid' "$HOME/notifications" || exit 1
+grep -q 'Couldn’t check your account' "$HOME/notifications"
+! grep -q 'Sign-in expired' "$HOME/notifications" || exit 1
 ! enabled toggle || exit 1
 printf '%s\n' '{"tokens":{"access_token":"offline-test","account_id":"fake"}}' >"$HOME/.codex/auth.json"
 for attempt in {1..100}; do
@@ -158,69 +260,15 @@ sleep .35
 ! xdotool search --onlyvisible --name '^Preferences$' || exit 1
 xdotool windowactivate --sync "$pill"
 xdotool key ctrl+l
-editor=$(wait_window 'Waterfall Command')
 sleep .25
-[[ $(xdotool getwindowfocus) == "$editor" ]]
-single=$(height "$editor")
-read -r width height < <(xdotool getdisplaygeometry)
-origin=$(edges "$editor")
-[[ $origin == "$((width - 16)) $((height - 16))" ]]
-xdotool type 'private draft'
-xdotool key shift+Return
-sleep .25
-[[ $(height "$editor") -gt $single ]]
-[[ $(edges "$editor") == "$origin" ]]
-for i in {1..20}; do
-    xdotool type --delay 1 "Line $i"
-    xdotool key shift+Return
-done
-sleep .35
-[[ $(height "$editor") == 240 ]]
-[[ $(edges "$editor") == "$origin" ]]
-xdotool key Return
-sleep .5
+! enabled command || exit 1
 ! xdotool search --onlyvisible --name '^Waterfall Command$' || exit 1
-[[ $(pill_width "$pill") == "$width_signed_out" ]]
-[[ $(height "$pill") == "$height_signed_out" ]]
+gapplication action "$id" toggle
+sleep .7
 grep -q 'NotADirectory' "$HOME/log"
 grep -q 'Session failed' "$HOME/notifications"
-! grep -q 'private draft' "$HOME/log" "$HOME/notifications" || exit 1
-xdotool key ctrl+l
-editor=$(wait_window 'Waterfall Command')
-sleep .25
-[[ $(height "$editor") == 240 ]]
-[[ $(edges "$editor") == "$origin" ]]
-xdotool key ctrl+a BackSpace
-sleep .35
-[[ $(height "$editor") == "$single" ]]
-[[ $(edges "$editor") == "$origin" ]]
-# An ordinary dismissal keeps the draft. A switch to a different Codex account
-# closes the private window and clears the draft before it can be shown again.
-xdotool type 'first account only'
-xdotool key shift+Return
-sleep .3
-[[ $(height "$editor") -gt $single ]]
-xdotool key ctrl+w
-sleep .25
-gapplication action "$id" command
-editor=$(wait_window 'Waterfall Command')
-sleep .25
-[[ $(height "$editor") -gt $single ]]
-printf '%s\n' '{"tokens":{"access_token":"offline-other","account_id":"other"}}' >"$HOME/.codex/auth.json"
-# Account changes are detected by the read-only account monitor.
-for attempt in {1..90}; do
-    xdotool search --onlyvisible --name '^Waterfall Command$' >/dev/null || break
-    sleep .2
-done
-! xdotool search --onlyvisible --name '^Waterfall Command$' || exit 1
-gapplication action "$id" command
-editor=$(wait_window 'Waterfall Command')
-sleep .25
-[[ $(height "$editor") == "$single" ]]
-! grep -q 'first account only' "$HOME/log" "$HOME/notifications" || exit 1
+! enabled command || exit 1
 # Lose the bound identity and attempt to connect before the next periodic check.
-xdotool key ctrl+w
-sleep .25
 rm "$HOME/.codex/auth.json"
 gapplication action "$id" toggle
 sleep .7
@@ -231,7 +279,7 @@ xdotool windowactivate --sync "$pill"
 xdotool key ctrl+l ctrl+comma
 sleep .25
 ! xdotool search --onlyvisible --name '^(Waterfall Command|Preferences)$' || exit 1
-grep -q 'Your sign-in is no longer valid' "$HOME/notifications"
+grep -q 'Sign-in expired' "$HOME/notifications"
 grep -q 'account access lost' "$HOME/log"
 ! grep -E 'CRITICAL|panicked' "$HOME/log" "$HOME/login.log" || exit 1
 quit
@@ -245,11 +293,9 @@ WATERFALL_ACCESS_TOKEN=offline-test "$binary" 2>"$HOME/defaults.log" &
 pid=$!
 pill=$(wait_window Waterfall)
 sleep .5
-gapplication action "$id" command
-editor=$(wait_window 'Waterfall Command')
-sleep .35
-xdotool getwindowgeometry --shell "$editor" | grep -q '^X=16$'
-xdotool getwindowgeometry --shell "$editor" | grep -q '^Y=16$'
+! enabled command || exit 1
+gdbus call --session --dest "$id" --object-path "/${id//.//}" \
+    --method org.gtk.Actions.Describe corner | grep -q 'top-left'
 grep -q '"kind":"wake_assets"' "$HOME/defaults.log"
 grep -q 'Wake detection unavailable' "$HOME/notifications"
 quit

@@ -89,8 +89,8 @@ msgstr "Warten Sie, bis die Verbindung hergestellt ist"
 msgid "Controls hidden"
 msgstr "Steuerung ausgeblendet"
 
-msgid "Waterfall is still running. Click to show controls."
-msgstr "Waterfall läuft weiter. Klicken Sie hier, um die Steuerung einzublenden."
+msgid "Click to show controls again."
+msgstr "Klicken Sie hier, um die Steuerung wieder einzublenden."
 
 msgid "Diagnostic task terminated"
 msgstr "Diagnose abgebrochen"
@@ -125,14 +125,14 @@ msgstr "Diagnose fehlgeschlagen"
 msgid "Could not deliver the confirmation"
 msgstr "Die Bestätigung konnte nicht übermittelt werden"
 
-msgid "Press Esc again to force stop"
+msgid "Press Esc again to stop immediately"
 msgstr "Zum sofortigen Beenden erneut Esc drücken"
 
 msgid "Desktop control unavailable"
 msgstr "Desktopsteuerung nicht verfügbar"
 
-msgid "Could not read your account"
-msgstr "Kontodaten konnten nicht gelesen werden"
+msgid "Couldn’t check your account"
+msgstr "Konto konnte nicht überprüft werden"
 
 msgid "Enter the code shown in Waterfall at auth.openai.com/codex/device"
 msgstr "Den in Waterfall angezeigten Code unter auth.openai.com/codex/device eingeben"
@@ -164,14 +164,14 @@ msgstr "Start fehlgeschlagen"
 msgid "Check your configuration and restart Waterfall"
 msgstr "Prüfen Sie Ihre Konfiguration und starten Sie Waterfall neu"
 
-msgid "Your sign-in is no longer valid"
-msgstr "Ihre Anmeldung ist nicht mehr gültig"
+msgid "Sign-in expired"
+msgstr "Anmeldung abgelaufen"
 
 msgid "Sign in again to continue"
 msgstr "Melden Sie sich erneut an, um fortzufahren"
 
-msgid "You’re signed in, but the service denied this request (HTTP 403)."
-msgstr "Sie sind angemeldet, aber der Dienst hat diese Anfrage abgelehnt (HTTP 403)."
+msgid "Skydive denied this request (HTTP 403)."
+msgstr "Skydive hat die Anfrage abgelehnt (HTTP 403)."
 
 msgid "Usage limit reached. Try again later"
 msgstr "Nutzungslimit erreicht. Versuchen Sie es später erneut"
@@ -179,11 +179,11 @@ msgstr "Nutzungslimit erreicht. Versuchen Sie es später erneut"
 msgid "Skydive is unavailable. Try again later"
 msgstr "Skydive ist nicht verfügbar. Versuchen Sie es später erneut"
 
-msgid "Retry in Waterfall and allow pointer and keyboard access"
-msgstr "In Waterfall erneut versuchen und den Zugriff auf Maus und Tastatur erlauben"
+msgid "Retry and allow mouse and keyboard access."
+msgstr "Versuchen Sie es erneut und erlauben Sie Maus- und Tastaturzugriff."
 
-msgid "Open Waterfall to review activity"
-msgstr "Waterfall öffnen, um die Aktivität zu prüfen"
+msgid "View recent activity for details"
+msgstr "Details unter „Letzte Aktivitäten“ ansehen"
 
 msgid "Open Waterfall to try again"
 msgstr "Waterfall öffnen, um es erneut zu versuchen"
@@ -202,9 +202,6 @@ msgstr "Verbinde…"
 
 msgid "Sharing"
 msgstr "Freigabe aktiv"
-
-msgid "Sharing · Muted"
-msgstr "Freigabe · Stumm"
 
 msgid "Retry Desktop Access"
 msgstr "Desktop-Zugriff erneut versuchen"
@@ -510,8 +507,8 @@ msgstr "Automatisch"
 msgid "Command Editor"
 msgstr "Befehlseingabe"
 
-msgid "Press Enter to send. Shift+Enter adds a new line."
-msgstr "Mit Eingabe senden. Umschalt+Eingabe fügt eine neue Zeile ein."
+msgid "Available while sharing. Enter sends your prompt. Shift+Enter adds a new line."
+msgstr "Während der Freigabe verfügbar. Eingabe sendet den Befehl. Umschalt+Eingabe fügt eine neue Zeile ein."
 
 msgid "Editor Position"
 msgstr "Position des Eingabefelds"
@@ -709,8 +706,17 @@ msgstr "Aktivierungsworterkennung nicht verfügbar"
 msgid "Wake listener stopped"
 msgstr "Erkennung des Aktivierungsworts beendet"
 
-msgid "Waterfall will check again automatically. You can also sign in with ChatGPT."
-msgstr "Waterfall prüft den Zugriff automatisch erneut. Sie können sich auch mit ChatGPT anmelden."
+msgid "Retrying automatically. You can also sign in with ChatGPT."
+msgstr "Waterfall versucht es erneut. Sie können sich auch mit ChatGPT anmelden."
+
+msgid "Sharing ended. Prompt not sent."
+msgstr "Freigabe beendet. Befehl nicht gesendet."
+
+msgid "Copy prompt"
+msgstr "Befehl kopieren"
 
 msgid "Ink Text Scale (50–200%)"
 msgstr "Textgröße der Einblendungen (50–200 %)"
+
+msgid "Retry, turn on “Allow Remote Interaction”, then click Share."
+msgstr "Versuchen Sie es erneut, aktivieren Sie „Fernsteuerung erlauben“ und klicken Sie auf „Freigeben“."

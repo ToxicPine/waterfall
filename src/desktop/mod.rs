@@ -67,7 +67,7 @@ enum Msg {
     Remote(bus::Input),
     Snapshot(u64, Result<String>),
     Action(Action),
-    Submit(Result<Submission>),
+    Submit(u64, Result<Submission>),
     Account(AccountEvent),
     DesktopChecked(u64, AuthStatus, Result<()>),
     Settings(SettingsEvent),
@@ -98,7 +98,6 @@ struct Desktop {
     serial: u64,
     account_epoch: u64,
     mic: bool,
-    pending_draft: Option<Submission>,
     context: Option<String>,
     clear_context: bool,
     escape: Option<Instant>,
@@ -166,7 +165,9 @@ impl Component for Desktop {
         let pill = Pill::builder()
             .launch(Pill::from_state(&state, mic, false, false))
             .forward(input, Msg::Action);
-        let composer = Composer::builder().launch(()).forward(input, Msg::Submit);
+        let composer = Composer::builder()
+            .launch(())
+            .forward(input, |(id, text)| Msg::Submit(id, text));
         let settings = Preferences::builder()
             .launch(opts.clone())
             .forward(input, Msg::Settings);
@@ -195,7 +196,6 @@ impl Component for Desktop {
             opts,
             serial: 0,
             account_epoch: 0,
-            pending_draft: None,
             clear_context: false,
             escape: None,
             wake: None,
@@ -235,6 +235,7 @@ impl Component for Desktop {
         if let Some(run) = self.state.run() {
             run.cancel.cancel();
         }
+        self.app.withdraw_notification("unsent");
         self.remote.shutdown();
         if let Some(wake) = self.wake.take() {
             relm4::spawn(wake.stop());
@@ -244,10 +245,17 @@ impl Component for Desktop {
 
 impl Desktop {
     fn handle(&mut self, msg: Msg, sender: &ComponentSender<Self>) -> Result<()> {
+        // A queued Enter must never start a session or cross a reconnect.
+        if let Msg::Submit(id, _) = &msg
+            && (!self.state.owns(*id) || !self.state.allows(Action::Command))
+        {
+            self.composer.emit(Edit::Ended(*id));
+            return Ok(());
+        }
         if self.remote.controlled()
             && matches!(
                 msg,
-                Msg::Submit(_)
+                Msg::Submit(..)
                     | Msg::Settings(SettingsEvent::Context(_))
                     | Msg::Settings(SettingsEvent::EditProfile(_))
                     | Msg::Account(AccountEvent::SigningIn)
@@ -266,7 +274,7 @@ impl Desktop {
             if active
                 && matches!(
                     msg,
-                    Msg::Submit(_) | Msg::Settings(SettingsEvent::Context(_))
+                    Msg::Submit(..) | Msg::Settings(SettingsEvent::Context(_))
                 )
             {
                 self.notice(tr("External control ended. Submit again when ready."));
@@ -293,18 +301,10 @@ impl Desktop {
 
             Msg::Snapshot(id, result) => self.remote.snapshot_ready(id, result),
             Msg::Action(action) if self.state.allows(action) => self.action(action, sender)?,
-            Msg::Submit(input) => {
+            Msg::Submit(id, input) => {
                 let input = input.context(tr("Enter a request of up to 8,192 bytes"))?;
-                if let Some(run) = self.state.run() {
-                    ensure!(
-                        run.phase == SessionPhase::Live,
-                        tr("Wait for a live connection")
-                    );
-                    run.send(ControlCommand::Submit(input))?;
-                } else {
-                    self.start(Some(input), sender)?;
-                }
-                self.composer.emit(Edit::Reset);
+                self.send(ControlCommand::Submit(input))?;
+                self.composer.emit(Edit::Sent(id));
             }
             Msg::ProfileEdited(result) => {
                 let AppState::EditingProfile { access, blocked } = self.state else {
@@ -342,6 +342,7 @@ impl Desktop {
                     self.state = AppState::Blocked(access);
                     self.restart_wake(sender);
                 }
+                self.composer.emit(Edit::Ended(id));
                 self.finished(result);
             }
             Msg::Wake(epoch, event) if epoch == self.wake_epoch => {
@@ -381,7 +382,7 @@ impl Desktop {
                 } else {
                     self.post(
                         "escape",
-                        tr("Press Esc again to force stop"),
+                        tr("Press Esc again to stop immediately"),
                         None,
                         "app.show",
                     );
@@ -423,8 +424,10 @@ impl Desktop {
                 self.app.withdraw_notification("failure");
                 self.post(
                     "account",
-                    tr("Could not read your account"),
-                    Some(tr("Waterfall will check again automatically. You can also sign in with ChatGPT.")),
+                    tr("Couldn’t check your account"),
+                    Some(tr(
+                        "Retrying automatically. You can also sign in with ChatGPT.",
+                    )),
                     "app.show",
                 );
             }
@@ -469,7 +472,7 @@ impl Desktop {
             ));
         }
         if self.state.signed_in() && std::mem::take(&mut self.auto_connect) {
-            self.start(None, sender)?;
+            self.start(sender)?;
         }
         Ok(())
     }
@@ -609,7 +612,6 @@ impl Desktop {
             self.window.present();
         }
         self.context = None;
-        self.pending_draft = None;
         self.settings.emit(Settings::ResetAccount);
     }
     fn dismiss_auxiliary(&self) {

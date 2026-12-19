@@ -143,6 +143,7 @@
           gnugrep
           gnused
           openbox
+          xclip
           xdotool
           xvfb-run
         ];

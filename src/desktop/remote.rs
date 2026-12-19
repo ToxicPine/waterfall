@@ -331,7 +331,7 @@ impl Desktop {
                 if !matches!(self.state, AppState::Ready(_)) {
                     return Err(Failure::NotReady);
                 }
-                self.start(None, sender).map_err(command_failure)?;
+                self.start(sender).map_err(command_failure)?;
             }
             Call::Stop(lease) => {
                 a.check(peer, lease.lease_id)?;

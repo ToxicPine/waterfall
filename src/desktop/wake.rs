@@ -72,7 +72,7 @@ impl Desktop {
                 WakeKind::Start if matches!(self.state, AppState::Ready(_)) => {
                     self.take_over();
                     self.chime(Chime::Wake);
-                    self.start(None, sender)?;
+                    self.start(sender)?;
                 }
                 WakeKind::Stop => {
                     self.chime(Chime::Stop);

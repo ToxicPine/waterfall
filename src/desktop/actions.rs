@@ -60,7 +60,48 @@ impl Desktop {
                 ));
             }
         }
+        // Only an opaque identifier crosses the notification bus.
+        let copy = gio::SimpleAction::new("copy-prompt", Some(glib::VariantTy::STRING));
+        let composer = self.composer.sender().clone();
+        let controls = self.window.downgrade();
+        copy.connect_activate(move |_, value| {
+            let (Some(controls), Some(id)) =
+                (controls.upgrade(), value.and_then(glib::Variant::str))
+            else {
+                return;
+            };
+            // Wayland requires keyboard focus to claim the clipboard. A shell
+            // notification can be activated while another app has focus.
+            if controls.is_active() || !crate::backend::display::current_compositor().is_wayland() {
+                let _ = composer.send(Edit::Copy(id.into()));
+                return;
+            }
+            let pending = Rc::new(Cell::new(Some(id.to_owned())));
+            let focus = pending.clone();
+            let sender = composer.clone();
+            let signal = controls.connect_is_active_notify(move |window| {
+                if window.is_active()
+                    && let Some(id) = focus.take()
+                {
+                    let _ = sender.send(Edit::Copy(id));
+                }
+            });
+            controls.present();
+            let sender = composer.clone();
+            glib::timeout_add_local_once(Duration::from_secs(2), move || {
+                controls.disconnect(signal);
+                if let Some(id) = pending.take() {
+                    let _ = sender.send(Edit::CopyMissed(id));
+                }
+            });
+        });
+        self.app.add_action(&copy);
         self.settings.widget().add_controller(shortcuts);
+        // GTK exports each application window under /window/<id> on Wayland.
+        let ids = (self.window.id(), self.composer.widget().id()).to_variant();
+        let windows = gio::SimpleAction::new_stateful("window-ids", None, &ids);
+        windows.connect_change_state(|_, _| {});
+        self.app.add_action(&windows);
         self.publish_shortcuts();
         let input = sender.input_sender().clone();
         self.app.connect_activate(move |_| {
@@ -109,7 +150,6 @@ impl Desktop {
         };
         for (name, value) in [
             ("corner", corner),
-            ("editor-title", tr("Waterfall Command")),
             (
                 "command-key",
                 cfg.command_shortcut.unwrap_or_default().accelerator(),
@@ -134,12 +174,12 @@ impl Desktop {
             Primary if self.state.blocked() => {
                 if let AppState::Blocked(access) = self.state {
                     self.state = AppState::Ready(access);
-                    self.start(None, sender)?;
+                    self.start(sender)?;
                     self.restart_wake(sender);
                 }
             }
             Primary | Toggle if self.state.run().is_some() => self.stop(false),
-            Primary | Toggle => self.start(None, sender)?,
+            Primary | Toggle => self.start(sender)?,
             Stop => self.interrupt(Reason::ForceStop)?,
             Mute => {
                 if let Some(run) = self.state.run_mut() {
@@ -164,6 +204,7 @@ impl Desktop {
                 }
             }
             Command => self.composer.emit(Edit::Show(
+                self.serial,
                 self.opts.loaded_config.command_corner.unwrap_or_default(),
             )),
             Settings => self.settings.emit(preferences::Settings::Show),
@@ -189,7 +230,7 @@ impl Desktop {
                     self.post(
                         "visibility",
                         tr("Controls hidden"),
-                        Some(tr("Waterfall is still running. Click to show controls.")),
+                        Some(tr("Click to show controls again.")),
                         "app.show",
                     );
                 }

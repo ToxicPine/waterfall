@@ -87,7 +87,7 @@ fn controls_require_a_usable_sign_in() {
     summary.expired = false;
     state.account_changed(&AuthStatus::SignedIn(summary));
     assert!(state.signed_in());
-    assert!(state.allows(Action::Command));
+    assert!(!state.allows(Action::Command));
     assert!(!state.allows(Action::SignOut));
 }
 
@@ -153,7 +153,7 @@ fn command_settings_round_trip_and_default_to_bottom_right() -> Result<()> {
 fn message_diagnostics_do_not_expose_request_text() {
     let input = Submission::text("private text");
     assert!(!format!("{input:?}").contains("private text"));
-    let msg = Msg::Submit(input);
+    let msg = Msg::Submit(1, input);
     assert!(!format!("{msg:?}").contains("private text"));
 }
 
@@ -223,7 +223,7 @@ fn relm_messages_redact_oauth_progress_and_restored_drafts() {
     assert!(!format!("{event:?}").contains("private"));
     let failed = AccountEvent::SignInFailed(anyhow::anyhow!("private error"));
     assert!(!format!("{failed:?}").contains("private"));
-    let edit = Edit::Restore("private command".into());
+    let edit = Edit::Copy("private key".into());
     assert!(!format!("{edit:?}").contains("private"));
 }
 
@@ -407,9 +407,11 @@ async fn live_actions_require_the_corresponding_session_capability() -> Result<(
     let mut state = AppState::Ready(state::Access::Local);
     state.start(|| run(1))?;
     assert!(!state.allows(Action::Mute));
+    assert!(!state.allows(Action::Command));
     let session = state.run_mut().unwrap();
     session.phase = SessionPhase::Live;
     session.mic = None;
+    assert!(state.allows(Action::Command));
     for action in [Action::Mute, Action::Clear, Action::Ink] {
         assert!(!state.allows(action));
     }

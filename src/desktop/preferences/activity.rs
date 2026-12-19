@@ -19,12 +19,15 @@ impl Preferences {
             .update_property(&[gtk::accessible::Property::Label(tr("Recent Activity"))]);
         self.activity.set_cursor_visible(false);
         let history = scroll(&self.activity, 160);
-        history.add_css_class("card");
-        history.set_overflow(gtk::Overflow::Hidden);
+        let card = gtk::Overlay::builder()
+            .child(&history)
+            .css_classes(["card"])
+            .overflow(gtk::Overflow::Hidden)
+            .build();
         let empty = gtk::Label::builder()
             .label(tr("No recent activity"))
             .css_classes(["dim-label"])
-            .margin_top(32)
+            .can_target(false)
             .build();
         let clear = adw::ButtonRow::builder()
             .title(tr("Clear Activity"))
@@ -36,16 +39,16 @@ impl Preferences {
             .css_classes(["boxed-list"])
             .build();
         actions.append(&clear);
-        log.append(&history);
+        card.add_overlay(&empty);
+        log.append(&card);
         log.append(&actions);
         g.add(&log);
-        g.add(&empty);
         clear.connect_activated(move |_| buffer.set_text(""));
-        let log = log.downgrade();
+        let actions = actions.downgrade();
         let update = move |buffer: &gtk::TextBuffer| {
             empty.set_visible(buffer.char_count() == 0);
-            if let Some(log) = log.upgrade() {
-                log.set_visible(buffer.char_count() != 0);
+            if let Some(actions) = actions.upgrade() {
+                actions.set_visible(buffer.char_count() != 0);
             }
         };
         update(&self.activity.buffer());

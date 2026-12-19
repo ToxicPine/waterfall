@@ -162,11 +162,7 @@ impl ActiveSession {
 }
 
 impl Desktop {
-    pub(super) fn start(
-        &mut self,
-        prompt: Option<Submission>,
-        sender: &ComponentSender<Self>,
-    ) -> Result<()> {
+    pub(super) fn start(&mut self, sender: &ComponentSender<Self>) -> Result<()> {
         ensure!(
             matches!(self.state, AppState::Ready(_)),
             tr("Sign in and wait for the previous session to finish")
@@ -175,7 +171,6 @@ impl Desktop {
         opts.session_mic = Some(self.mic);
         opts.session_context = self.context.clone();
         self.serial += 1;
-        self.pending_draft = prompt;
         self.state
             .start(|| ActiveSession::launch(opts, self.serial, sender))?;
         self.remote.begin();
@@ -209,11 +204,6 @@ impl Desktop {
         let lost = matches!(self.state, AppState::RequiresSignIn);
         if lost {
             self.account.emit(Login::Expired);
-        }
-        if let Some(draft) = self.pending_draft.take()
-            && !lost
-        {
-            self.composer.emit(Edit::Restore(draft.text));
         }
         if let Err(error) = result {
             if lost {
@@ -265,13 +255,6 @@ impl Desktop {
             SessionEvent::Failure(error) => self.fail(tr("Session error"), error),
             SessionEvent::Connected if run.phase == SessionPhase::Connecting => {
                 run.phase = SessionPhase::Live;
-                if let Some(input) = self.pending_draft.take()
-                    && let Err(error) = run.send(ControlCommand::Submit(input.clone()))
-                {
-                    self.composer.emit(Edit::Restore(input.text));
-                    self.fail(tr("Session error"), error);
-                    return;
-                }
                 tracing::info!(session = run.id, "ready");
                 if self.wake.is_some() {
                     self.chime(crate::wake::Chime::Ready);
@@ -292,7 +275,7 @@ impl Desktop {
                     self.post(
                         "status",
                         tr("Session warning"),
-                        Some(tr("Open Waterfall to review activity")),
+                        Some(tr("View recent activity for details")),
                         "app.details",
                     );
                 }

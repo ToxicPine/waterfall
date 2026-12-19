@@ -239,6 +239,10 @@ def check():
     controller.call("session.start", "permission_withdrawn", lease_id=lease)
     toggle(controller, "control", True)
     lease = controller.call("control.acquire")["lease_id"]
+    controller.call("session.start", lease_id=lease)
+    until(lambda: "((true," in sp.check_output(
+        ["gdbus", "call", "--session", "--dest", APP, "--object-path",
+         "/" + APP.replace(".", "/"), "--method", "org.gtk.Actions.Describe", "command"], text=True))
     action("command")
     assert controller.event("control.revoked")["reason"] == "local_takeover"
     controller.call("session.start", "local_takeover", lease_id=lease)
@@ -246,6 +250,9 @@ def check():
     observer.close()
     action("quit")
     assert app.wait(timeout=6) == 0
+    sp.run(["bash", str(Path(__file__).with_name("test-desktop.sh")),
+            "--private-display", "--live-editor"], check=True,
+           env=dict(os.environ, WATERFALL_TEST_BINARY=sys.argv[1]))
     print("Offline orchestration passed")
 
 
@@ -271,7 +278,7 @@ def isolated():
         try:
             sp.run([*bus, "--", "xvfb-run", "-a", sys.executable,
                     str(Path(__file__).resolve()), unit, str(binary)], cwd=home,
-                   env=env, check=True, timeout=65)
+                   env=env, check=True, timeout=95)
         except Exception:
             print(Path(home, "desktop.log").read_text(), file=sys.stderr)
             raise

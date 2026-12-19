@@ -179,7 +179,8 @@ impl AppState {
         match action {
             Quit | Show | Dismiss | Stop => true,
             SignOut => self.idle_access() == Some(Access::Local),
-            Toggle | Command if self.blocked() || self.phase() == Phase::Stopping => false,
+            Command => self.signed_in() && self.phase() == Phase::Live,
+            Toggle if self.blocked() || self.phase() == Phase::Stopping => false,
             Ink | Clear => self.signed_in() && self.live_ink().is_some(),
             Mute => {
                 self.signed_in()

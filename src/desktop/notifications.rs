@@ -18,6 +18,14 @@ pub(super) fn startup_failed(error: &anyhow::Error) {
     app.run_with_args(&["waterfall"]);
 }
 
+pub(super) fn unsent_prompt(key: &str) {
+    let notification = gio::Notification::new(tr("Sharing ended. Prompt not sent."));
+    let target = key.to_variant();
+    notification.set_default_action_and_target_value("app.copy-prompt", Some(&target));
+    notification.add_button_with_target_value(tr("Copy prompt"), "app.copy-prompt", Some(&target));
+    relm4::main_application().send_notification(Some("unsent"), &notification);
+}
+
 impl Desktop {
     pub(super) fn post(
         &self,
@@ -40,7 +48,7 @@ impl Desktop {
         self.app.withdraw_notification("failure");
         self.post(
             "account",
-            tr("Your sign-in is no longer valid"),
+            tr("Sign-in expired"),
             Some(tr("Sign in again to continue")),
             "app.show",
         );
@@ -59,13 +67,17 @@ impl Desktop {
         );
         let guidance = match crate::failure::status(&error) {
             Some(401) => tr("Sign in again to continue"),
-            Some(403) if self.state.signed_in() => {
-                tr("You’re signed in, but the service denied this request (HTTP 403).")
-            }
+            Some(403) if self.state.signed_in() => tr("Skydive denied this request (HTTP 403)."),
             Some(429) => tr("Usage limit reached. Try again later"),
             Some(500..=599) => tr("Skydive is unavailable. Try again later"),
-            _ if permission => tr("Retry in Waterfall and allow pointer and keyboard access"),
-            _ if self.state.signed_in() => tr("Open Waterfall to review activity"),
+            _ if permission
+                && crate::backend::display::current_compositor()
+                    == crate::backend::display::Compositor::GnomeWayland =>
+            {
+                tr("Retry, turn on “Allow Remote Interaction”, then click Share.")
+            }
+            _ if permission => tr("Retry and allow mouse and keyboard access."),
+            _ if self.state.signed_in() => tr("View recent activity for details"),
             _ => tr("Open Waterfall to try again"),
         };
         crate::failure::report(stage, Some(self.serial), &error);

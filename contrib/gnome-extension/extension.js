@@ -7,6 +7,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const APP_ID = 'io.github.ToxicPine.Waterfall';
+const APP_PATH = '/' + APP_ID.replaceAll('.', '/');
 const SHORTCUTS = {
     toggle: '<Super><Shift>g',
     mute: '<Super><Shift>m',
@@ -39,15 +40,24 @@ export default class WaterfallOverlayExtension extends Extension {
     // Mutter owns toplevel placement on Wayland. Limit this to our GTK app,
     // leaving Settings, dialogs and every other application alone.
     _mapped(win) {
-        if (win?.get_gtk_application_id() !== APP_ID)
+        if (!this._windows || win?.get_gtk_unique_bus_name() !== this._owner)
             return;
-        const title = win.get_title();
-        const editorTitle = this._actions?.get_action_state('editor-title')?.deepUnpack() ?? 'Waterfall Command';
-        if (title !== editorTitle && title !== 'Waterfall')
+        const path = win.get_gtk_window_object_path();
+        const [controls, editor] = this._windows;
+        if (path !== controls && path !== editor)
             return;
         win.make_above();
-        if (title !== editorTitle)
+        if (path === controls) {
+            // Position once on map. Leave the user free to drag the controls.
+            const monitor = global.display.get_current_monitor();
+            if (Main.layoutManager.monitors[monitor]) {
+                const area = Main.layoutManager.getWorkAreaForMonitor(monitor);
+                const rect = win.get_frame_rect();
+                const offset = Math.max(0, Math.floor((area.width - rect.width) / 2));
+                win.move_frame(true, area.x + offset, area.y + 16);
+            }
             return;
+        }
 
         // Choose the monitor once per opening. Typing can resize the frame
         // after it maps, even when the pointer is now on another display.
@@ -85,20 +95,58 @@ export default class WaterfallOverlayExtension extends Extension {
             win.move_frame(true, x, y);
     }
 
-    _unbind() {
-        for (const id of this._bindings.keys()) {
+    _syncWindows() {
+        if (this._windows || !this._actions.has_action('window-ids'))
+            return;
+        const ids = this._actions.get_action_state('window-ids').deepUnpack();
+        this._windows = ids.map(id => `${APP_PATH}/window/${id}`);
+        // GTK can map before the action list arrives. In the overview, a
+        // visible window's actor can be unmapped while GNOME shows its clone.
+        for (const actor of global.get_window_actors()) {
+            if (actor.visible && !actor.meta_window.minimized)
+                this._mapped(actor.meta_window);
+        }
+    }
+
+    _syncShortcuts() {
+        const enabled = name => this._actions?.has_action(name) &&
+            this._actions.get_action_enabled(name);
+        const wanted = new Map();
+        if (enabled('settings')) {
+            for (const [action, key] of Object.entries(SHORTCUTS)) {
+                if (enabled(action))
+                    wanted.set(action, key);
+            }
+            if (enabled('command') && this._actions.has_action('command-key')) {
+                const key = this._actions.get_action_state('command-key')?.deepUnpack();
+                if (['<Super><Shift>k', '<Super><Shift>Return', '<Control><Alt>k'].includes(key))
+                    wanted.set('command', key);
+            }
+        }
+
+        // A session transition changes several actions. Keep unchanged grabs.
+        for (const [id, {action, key}] of this._bindings) {
+            if (wanted.get(action) === key) {
+                wanted.delete(action);
+                continue;
+            }
             Main.wm.allowKeybinding(Meta.external_binding_name_for_action(id), Shell.ActionMode.NONE);
             global.display.ungrab_accelerator(id);
+            this._bindings.delete(id);
         }
-        this._bindings.clear();
+        for (const [action, key] of wanted)
+            this._bind(action, key);
     }
 
     _release() {
-        this._unbind();
+        this._forgetEditor();
+        this._windows = null;
+        this._owner = null;
         for (const id of this._signals ?? [])
             this._actions.disconnect(id);
         this._signals = [];
         this._actions = null;
+        this._syncShortcuts();
     }
 
     _bind(action, key) {
@@ -108,7 +156,7 @@ export default class WaterfallOverlayExtension extends Extension {
             return;
         }
         Main.wm.allowKeybinding(Meta.external_binding_name_for_action(id), Shell.ActionMode.NORMAL);
-        this._bindings.set(id, action);
+        this._bindings.set(id, {action, key});
     }
 
     _watchApp() {
@@ -117,39 +165,27 @@ export default class WaterfallOverlayExtension extends Extension {
         this._mappedId = global.window_manager.connect('map', (_wm, actor) =>
             this._mapped(actor.meta_window));
         this._pressed = global.display.connect('accelerator-activated', (_display, id) => {
-            const action = this._bindings.get(id);
+            const action = this._bindings.get(id)?.action;
             if (action && this._actions?.has_action(action))
                 this._actions.activate_action(action, null);
         });
         this._watch = Gio.bus_watch_name(Gio.BusType.SESSION, APP_ID, Gio.BusNameWatcherFlags.NONE,
             (bus, _name, owner) => {
                 this._release();
-                this._actions = Gio.DBusActionGroup.get(bus, owner, '/' + APP_ID.replaceAll('.', '/'));
-                const setup = () => {
-                    this._unbind();
-                    if (!this._actions.has_action('settings') || !this._actions.get_action_enabled('settings'))
-                        return;
-                    // Denied desktop access disables connecting and submitting.
-                    // Keep Show and Settings reachable so the user can retry.
-                    for (const [action, key] of Object.entries(SHORTCUTS)) {
-                        if (this._actions.has_action(action) && this._actions.get_action_enabled(action))
-                            this._bind(action, key);
-                    }
-                    if (!this._actions.has_action('command-key') || !this._actions.has_action('command') ||
-                        !this._actions.get_action_enabled('command'))
-                        return;
-                    const key = this._actions.get_action_state('command-key')?.deepUnpack();
-                    if (['<Super><Shift>k', '<Super><Shift>Return', '<Control><Alt>k'].includes(key))
-                        this._bind('command', key);
-                };
+                this._owner = owner;
+                this._actions = Gio.DBusActionGroup.get(bus, owner, APP_PATH);
+                const shortcuts = () => this._syncShortcuts();
                 this._signals = [
-                    this._actions.connect('action-added', setup),
-                    this._actions.connect('action-enabled-changed', setup),
-                    this._actions.connect('action-state-changed::command-key', setup),
+                    this._actions.connect('action-added::window-ids', () => this._syncWindows()),
+                    this._actions.connect('action-added', shortcuts),
+                    this._actions.connect('action-removed', shortcuts),
+                    this._actions.connect('action-enabled-changed', shortcuts),
+                    this._actions.connect('action-state-changed::command-key', shortcuts),
                     this._actions.connect('action-state-changed::corner', () => this._placeEditor()),
                 ];
                 this._actions.list_actions();
-                setup();
+                this._syncWindows();
+                this._syncShortcuts();
             }, () => this._release());
     }
 
@@ -188,7 +224,6 @@ export default class WaterfallOverlayExtension extends Extension {
     }
 
     disable() {
-        this._forgetEditor();
         global.display.disconnect(this._areas);
         Gio.bus_unwatch_name(this._watch);
         global.window_manager.disconnect(this._mappedId);

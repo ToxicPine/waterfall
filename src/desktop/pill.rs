@@ -16,7 +16,6 @@ enum Status {
     Listening,
     Connecting,
     Sharing,
-    Muted,
     Stopping,
 }
 impl Status {
@@ -27,7 +26,6 @@ impl Status {
             Self::Listening => ("listening", tr("Listening Locally")),
             Self::Connecting => ("connecting", tr("Connecting…")),
             Self::Sharing => ("sharing", tr("Sharing")),
-            Self::Muted => ("muted", tr("Sharing · Muted")),
             Self::Stopping => ("stopping", tr("Stopping…")),
         }
     }
@@ -52,8 +50,7 @@ impl Pill {
             Phase::Idle if self.listening => Status::Listening,
             Phase::Idle => Status::Ready,
             Phase::Connecting => Status::Connecting,
-            Phase::Live if self.mic == Some(true) => Status::Sharing,
-            Phase::Live => Status::Muted,
+            Phase::Live => Status::Sharing,
             Phase::Stopping => Status::Stopping,
         }
     }
@@ -185,7 +182,6 @@ impl SimpleComponent for Pill {
             Status::Listening,
             Status::Connecting,
             Status::Sharing,
-            Status::Muted,
             Status::Stopping,
         ] {
             let (name, title) = phase.page();
@@ -204,5 +200,18 @@ impl SimpleComponent for Pill {
     }
     fn update(&mut self, next: Self, _: ComponentSender<Self>) {
         *self = next;
+    }
+}
+
+#[test]
+fn live_status_is_independent_of_microphone_state() {
+    for mic in [Some(true), Some(false), None] {
+        let pill = Pill {
+            phase: Phase::Live,
+            mic,
+            listening: false,
+            attached: false,
+        };
+        assert!(matches!(pill.status(), Status::Sharing));
     }
 }

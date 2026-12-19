@@ -100,7 +100,7 @@ impl Preferences {
         let g = group(
             &page,
             tr("Command Editor"),
-            tr("Press Enter to send. Shift+Enter adds a new line."),
+            tr("Available while sharing. Enter sends your prompt. Shift+Enter adds a new line."),
         );
         let corners = [
             CommandCorner::BottomRight,
