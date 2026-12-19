@@ -20,7 +20,7 @@ env -i HOME="$root" PATH="$PATH" TMPDIR="$root" XDG_DATA_HOME="$data" \
     APPIMAGE_EXTRACT_AND_RUN=1 "$image" --install
 cmp "$image" "$root/.local/bin/waterfall"
 grep -Fxq "Icon=$id" "$data/applications/$id.desktop"
-for icon in "256x256/apps/$id.png" "scalable/apps/$id.svg"; do
+for icon in "256x256/apps/$id.png" "scalable/apps/$id.svg" "scalable/apps/$id-symbolic.svg"; do
     cmp "packaging/share/icons/hicolor/$icon" "$data/icons/hicolor/$icon"
 done
 grep -Fxq "Exec=\"$root/.local/bin/waterfall\" --appimage-extract-and-run" "$data/applications/$id.desktop"

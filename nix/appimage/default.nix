@@ -40,6 +40,7 @@ in
     install -m644 ${waterfall}/share/applications/${desktopId}.desktop appdir/
     install -m644 ${waterfall}/share/icons/hicolor/256x256/apps/${desktopId}.png appdir/
     install -m644 ${waterfall}/share/icons/hicolor/scalable/apps/${desktopId}.svg appdir/
+    install -m644 ${waterfall}/share/icons/hicolor/scalable/apps/${desktopId}-symbolic.svg appdir/
     ln -s ${lib.getExe waterfall} appdir/entrypoint
     ln -s ${desktopId}.png appdir/.DirIcon
 

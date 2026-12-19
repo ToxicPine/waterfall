@@ -23,6 +23,7 @@ mod preferences;
 mod remote;
 mod session;
 mod state;
+mod tray;
 mod view;
 mod wake;
 
@@ -203,6 +204,9 @@ impl Component for Desktop {
             wake_epoch: 0,
             listening: false,
         };
+        if !model.opts.allow_multiple {
+            model.start_tray(&sender);
+        }
         let mut widgets = DesktopWidgets::new(&model, &sender);
         #[cfg(test)]
         offline::switches(&model.app, &model.settings);

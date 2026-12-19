@@ -26,6 +26,7 @@ gdk4-x11 = "0.10"
 gettext = "0.4"
 gtk = { package = "gtk4", version = "0.10", features = ["v4_10"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "pnm"] }
+ksni = "0.3.9"
 moxcms = "0.9.3"
 openh264 = "0.9"
 opus = "0.3"

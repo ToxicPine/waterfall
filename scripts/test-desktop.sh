@@ -45,6 +45,13 @@ if [[ ${2-} == --no-input ]]; then
     ! enabled toggle || exit 1
     ! enabled command || exit 1
     grep -q 'Desktop control unavailable' "$HOME/blocked.log"
+    # No tray host runs on this bus. The menu should still be available to
+    # a host that starts later, even when desktop control is unavailable.
+    tray="org.kde.StatusNotifierItem-$pid-1"
+    gdbus wait --session --timeout 6 "$tray"
+    menu=$(gdbus call --session --dest "$tray" --object-path /MenuBar \
+        --method com.canonical.dbusmenu.GetLayout -- 0 -1 "['label']")
+    [[ $menu == *'Show Controls'*'Quit Waterfall'* ]]
     gapplication action "$id" quit
     wait "$pid"
     trap - EXIT
