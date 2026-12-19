@@ -1,115 +1,71 @@
-//! A typewriter timeline covers a suffix of the card's immutable shaped lines.
-//! Sampling is read-only so every output can paint the same instant independently.
-use super::text::{LineReveal, ShapedLine};
+//! Plan a card's reveal once. Each output can sample it independently and
+//! sleep until the next visible change, even if it missed several steps.
+use super::text::ShapedLine;
 use std::time::{Duration, Instant};
 
-// About one shaped cluster per frame for short labels. Longer replies
-// accelerate to fit the same two-second budget.
-const CHARS_PER_SECOND: f64 = 40.0;
+const STEP: Duration = Duration::from_millis(80);
 const MAX_REVEAL: Duration = Duration::from_secs(2);
 
-#[derive(Clone, Copy, Debug)]
-struct LineSchedule {
-    start: Instant,
-    end: Instant,
+#[derive(Clone, Copy)]
+pub(super) struct Cut {
+    pub line: usize,
+    pub end: usize,
 }
 
 #[derive(Default)]
 pub(super) struct Reveal {
-    first_line: usize,
-    schedule: Vec<LineSchedule>,
+    steps: Vec<(Instant, Cut)>,
 }
 
 impl Reveal {
-    pub(super) fn append(&mut self, lines: &[ShapedLine], from: usize, now: Instant) {
-        // Turning animation back on must never hide already displayed text.
-        if self.schedule.is_empty() {
-            self.first_line = from;
-        }
-        let lines = &lines[self.first_line..];
-        let from = from - self.first_line;
-
-        self.schedule.resize(
-            lines.len(),
-            LineSchedule {
-                start: now,
-                end: now,
-            },
-        );
-        // Keep lines that have already started revealing untouched so visible glyphs never jump back.
-        let retime_from = self.schedule[..from].partition_point(|s| s.start < now);
-        let mut cursor = if retime_from == 0 {
-            now
-        } else {
-            self.schedule[retime_from - 1].end.max(now)
-        };
-        let pending_lines = &lines[retime_from..];
-        let total_clusters: usize = pending_lines.iter().map(|line| line.clusters.len()).sum();
-        if total_clusters <= 1 {
-            for schedule in &mut self.schedule[retime_from..] {
-                *schedule = LineSchedule {
-                    start: cursor,
-                    end: cursor,
-                };
-            }
-            return;
+    pub(super) fn append(&mut self, lines: &mut [ShapedLine], from: usize, now: Instant) {
+        // Keep the current step and any queued text when a reply is stacked.
+        // Completed lines need no timeline once another reply arrives.
+        if self.next(now).is_none() {
+            self.steps.clear();
         }
         let deadline = now + MAX_REVEAL;
-        let budget = deadline.saturating_duration_since(cursor);
-        let rate = if budget.is_zero() {
-            f64::INFINITY
-        } else {
-            CHARS_PER_SECOND.max(total_clusters as f64 / budget.as_secs_f64())
-        };
-        for (line, schedule) in pending_lines.iter().zip(&mut self.schedule[retime_from..]) {
-            let start = cursor;
-            if !line.clusters.is_empty() && rate.is_finite() {
-                cursor += Duration::from_secs_f64(line.clusters.len() as f64 / rate);
+        let start = self
+            .steps
+            .last()
+            .map_or(now, |(at, _)| (*at + STEP).min(deadline));
+        let slots = 1 + ((deadline - start).as_millis() / STEP.as_millis()) as usize;
+        let count: usize = lines[from..].iter().map(|line| line.chunk_ends.len()).sum();
+        let chunks = lines
+            .iter_mut()
+            .enumerate()
+            .skip(from)
+            .flat_map(|(line, shaped)| {
+                std::mem::take(&mut shaped.chunk_ends)
+                    .into_iter()
+                    .map(move |end| Cut { line, end })
+            });
+        // Distribute long replies across the available frames. Retain only
+        // each frame's final cut, so the renderer never wakes for a partial batch.
+        let frames = count.min(slots);
+        for (i, cut) in chunks.enumerate() {
+            let frame = i * frames / count;
+            let at = start + STEP * frame as u32;
+            if let Some((last, previous)) = self.steps.last_mut()
+                && *last == at
+            {
+                *previous = cut;
+            } else {
+                self.steps.push((at, cut));
             }
-            *schedule = LineSchedule { start, end: cursor };
         }
     }
 
-    pub(super) fn end(&self, now: Instant) -> Option<Instant> {
-        let end = self.schedule.last()?.end;
-        (now < end).then_some(end)
+    pub(super) fn next(&self, now: Instant) -> Option<Instant> {
+        let shown = self.steps.partition_point(|(at, _)| *at <= now);
+        self.steps.get(shown).map(|(at, _)| *at)
     }
 
-    pub(super) fn line(
-        &self,
-        index: usize,
-        clusters: &[usize],
-        now: Option<Instant>,
-    ) -> LineReveal {
-        let Some(now) = now else {
-            return LineReveal::All;
-        };
-        let Some(&schedule) = index
-            .checked_sub(self.first_line)
-            .and_then(|i| self.schedule.get(i))
-        else {
-            return LineReveal::All;
-        };
-        if now >= schedule.end {
-            return LineReveal::All;
+    pub(super) fn visible(&self, now: Instant) -> Option<Cut> {
+        let shown = self.steps.partition_point(|(at, _)| *at <= now);
+        if shown == self.steps.len() {
+            return None;
         }
-        if now < schedule.start {
-            return LineReveal::None;
-        }
-        if clusters.is_empty() {
-            return LineReveal::All;
-        }
-        let total = schedule
-            .end
-            .saturating_duration_since(schedule.start)
-            .as_secs_f64();
-        if total <= 0.0 {
-            return LineReveal::All;
-        }
-        let elapsed = now.saturating_duration_since(schedule.start).as_secs_f64();
-        let progress = (elapsed / total).clamp(0.0, 1.0);
-        // Paint the first cluster with the card so it never flashes empty.
-        let index = (progress * (clusters.len() - 1) as f64).floor() as usize;
-        LineReveal::UpToStart(clusters[index])
+        Some(self.steps[shown.saturating_sub(1)].1)
     }
 }

@@ -570,6 +570,36 @@ fn attached_and_standalone_labels_render_crisp_at_hidpi() -> Result<()> {
 }
 
 #[test]
+fn multiline_replies_fill_the_wrap_column() -> Result<()> {
+    let width = |parts: &[&str]| -> Result<f32> {
+        let mut ink = Ink::with_typewriter(1280, 720, true);
+        for (i, part) in parts.iter().enumerate() {
+            ink.apply(&json!({"type":"text1", "size":30, "points":[[96,40+i*28]], "text":part}))?;
+        }
+        let [
+            Layer {
+                mark: Mark::Card(card),
+                ..
+            },
+        ] = ink.drawing.items.as_slice()
+        else {
+            panic!("expected a single card");
+        };
+        Ok(card.bounds().width())
+    };
+    let full = width(&["First\nSecond"])?;
+    // 42% of 1280 video pixels plus two 12-pixel insets.
+    assert_eq!(full, 561.);
+    assert!(width(&["First"])? < 150.);
+    assert_eq!(width(&["First", "Second"])?, full);
+    assert_eq!(
+        width(&["This line has enough words to wrap twice and leave some space on the right."])?,
+        full
+    );
+    Ok(())
+}
+
+#[test]
 fn desktop_card_wraps_long_text_and_widens_huge_replies() -> Result<()> {
     // Moderately long reply wraps inside the 42% desktop column.
     let mut ink = Ink::new(1280, 720);
@@ -885,6 +915,23 @@ fn reply_erasure_ignores_pen_strokes_misses_and_repeated_passes() -> Result<()> 
     Ok(())
 }
 
+// Walk the actual wake-ups requested by the renderer. Fail on busy loops.
+fn deadlines(ink: &Ink, mut now: Instant) -> Vec<Instant> {
+    let mut frames = Vec::new();
+    while let Some(next) = ink.next_reveal(now) {
+        assert!(next > now && frames.len() < 100);
+        frames.push(next);
+        now = next;
+    }
+    frames
+}
+
+impl Ink {
+    fn reveal_end(&self, now: Instant) -> Option<Instant> {
+        deadlines(self, now).last().copied()
+    }
+}
+
 fn pixels_at(ink: &Ink, now: Instant) -> Result<(Vec<u32>, Option<Instant>)> {
     let mut pixmap = Pixmap::new(ink.canvas.width as u32, ink.canvas.height as u32)
         .context("Failed to allocate test pixmap")?;
@@ -913,7 +960,7 @@ fn typewriter_is_off_by_default_and_ignores_non_reply_drawings() -> Result<()> {
         plain_layout
             .lines
             .iter()
-            .all(|line| line.clusters.is_empty())
+            .all(|line| line.chunk_ends.is_empty())
     );
     let (animated, end) = pixels_at(&plain, t0)?;
     assert!(end.is_none());
@@ -961,6 +1008,51 @@ fn switching_typewriter_mid_reply_finishes_once_and_preserves_existing_text() ->
 }
 
 #[test]
+fn reveal_chunks_keep_words_and_graphemes_together() -> Result<()> {
+    use unicode_segmentation::UnicodeSegmentation;
+    for (text, expected) in [
+        (
+            "Circle the oranges in red.",
+            vec!["Circle ", "the oranges ", "in red."],
+        ),
+        (
+            "Don't split 3.14 or e-mail.",
+            vec!["Don't ", "split ", "3.14 ", "or e-mail."],
+        ),
+        ("مرحبا بالعالم!", vec!["مرحبا ", "بالعالم!"]),
+        ("שלום עולם", vec!["שלום ", "עולם"]),
+        ("東京駅から、大阪まで。", vec!["東京駅から、", "大阪まで。"]),
+        ("请点这里，然后继续。", vec!["请点这里，", "然后继续。"]),
+        ("東京駅から大阪まで", vec!["東京駅から大阪まで"]),
+    ] {
+        let shaped = shape_lines(text, 20., 1600, true)?;
+        let mut start = 0;
+        let chunks: Vec<_> = shaped.lines[0]
+            .chunk_ends
+            .iter()
+            .map(|&end| {
+                let part = &text[start..end];
+                start = end;
+                part
+            })
+            .collect();
+        assert_eq!(chunks, expected, "{text}");
+    }
+    for text in [
+        "family 👩‍👩‍👧‍👧 friends 🇯🇵",
+        "cafe\u{301} ouvert",
+        "नमस्ते दुनिया",
+        "日本語の文章です。",
+    ] {
+        let shaped = shape_lines(text, 20., 1600, true)?;
+        for &end in &shaped.lines[0].chunk_ends {
+            assert!(end == text.len() || text.grapheme_indices(true).any(|(at, _)| at == end));
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn typewriter_reveals_in_logical_order_for_ltr_rtl_bidi_and_combining() -> Result<()> {
     let t0 = Instant::now();
     let cyan_xs = |frame: &[u32], width: usize| -> Vec<usize> {
@@ -981,6 +1073,7 @@ fn typewriter_reveals_in_logical_order_for_ltr_rtl_bidi_and_combining() -> Resul
     let end = ltr.reveal_end(t0).expect("LTR reply should animate");
     let (start_frame, start_end) = pixels_at(&ltr, t0)?;
     assert_eq!(start_end, Some(end));
+    assert_eq!(deadlines(&ltr, t0), [end]);
     let first = cyan_xs(&start_frame, 640);
     assert!(!first.is_empty());
 
@@ -991,8 +1084,8 @@ fn typewriter_reveals_in_logical_order_for_ltr_rtl_bidi_and_combining() -> Resul
     let (early_frame, early_end) = pixels_at(&ltr, t0 + (end - t0) / 4)?;
     assert_eq!(early_end, Some(end));
     let early_xs = cyan_xs(&early_frame, 640);
-    assert!(early_xs.len() > first.len());
-    assert!(*early_xs.iter().max().unwrap() < mid_x);
+    assert_eq!(early_xs, first);
+    assert!(*early_xs.iter().max().unwrap() <= mid_x);
 
     let (done_frame, done_end) = pixels_at(&ltr, end)?;
     assert!(done_end.is_none());
@@ -1032,18 +1125,18 @@ fn typewriter_reveals_in_logical_order_for_ltr_rtl_bidi_and_combining() -> Resul
     // Combining marks stay attached to their base characters as single clusters.
     let shaped = shape_lines("e\u{0301} a\u{0302}\u{0308}", 24.0, 400, true)?;
     assert_eq!(shaped.lines.len(), 1);
-    assert_eq!(shaped.lines[0].clusters.len(), 3);
+    assert_eq!(shaped.lines[0].chunk_ends.len(), 1);
 
     // Mixed Bidi and single-cluster / ZWSP edge cases settle cleanly without panicking.
     let mut bidi = Ink::with_typewriter(640, 240, true);
     bidi.apply_at(
-        &json!({"type":"text1","color":"cyan","size":28,"points":[[80,40]],"text":"OK שלום!"}),
+        &json!({"type":"text1","color":"cyan","size":28,"points":[[80,40]],"text":"Hello שלום!"}),
         t0,
     )?;
     let bidi_end = bidi.reveal_end(t0).expect("bidi should animate");
     assert_eq!(pixels_at(&bidi, bidi_end)?.0, pixels(&bidi)?);
 
-    for instant_text in ["H", "\u{200b}", "🇯🇵", "👩‍💻", "שָׁ"] {
+    for instant_text in ["Citrus", "H", "\u{200b}", "🇯🇵", "👩‍💻", "שָׁ"] {
         let mut single = Ink::with_typewriter(640, 240, true);
         single.apply_at(
             &json!({"type":"text1","points":[[80,40]],"text":instant_text}),
@@ -1055,18 +1148,42 @@ fn typewriter_reveals_in_logical_order_for_ltr_rtl_bidi_and_combining() -> Resul
 }
 
 #[test]
+fn reveal_schedules_only_distinct_frames_and_skips_missed_steps() -> Result<()> {
+    let mut ink = Ink::with_typewriter(1280, 720, true).with_text_scale(125);
+    let now = Instant::now();
+    let text = "Lemons, limes, and oranges belong to the citrus family. A long reply should still finish in two seconds. This sentence checks wrapping across several lines and the last word.";
+    ink.apply_at(
+        &json!({"type":"text1","points":[[200,100]],"size":40,"text":text}),
+        now,
+    )?;
+    let times = deadlines(&ink, now);
+    assert!((2..=25).contains(&times.len()));
+    let (mut previous, first) = pixels_at(&ink, now)?;
+    assert_eq!(first, Some(times[0]));
+    for &at in &times {
+        let (frame, _) = pixels_at(&ink, at)?;
+        assert!(previous != frame, "duplicate frame at {:?}", at - now);
+        previous = frame;
+    }
+    assert!(previous == pixels(&ink)?);
+    let late = times[times.len() - 2] + Duration::from_millis(10);
+    assert_eq!(ink.next_reveal(late), times.last().copied());
+    Ok(())
+}
+
+#[test]
 fn typewriter_preserves_card_stacking_and_bounds_burst_duration() -> Result<()> {
     let t0 = Instant::now();
     let reply = |y, text: &str| json!({"type":"computer.ink","tool":"text1","color":"cyan","size":28,"points":[[96,y]],"text":text});
     let mut ink = Ink::with_typewriter(960, 320, true);
-    ink.apply_at(&reply(40, "abcdefghij"), t0)?;
+    ink.apply_at(&reply(40, "first line here"), t0)?;
     let first_end = ink.reveal_end(t0).expect("first line animates");
     let mid = t0 + (first_end - t0) / 2;
     let (before_stack, _) = pixels_at(&ink, mid)?;
 
     // Stacking mid-reveal keeps one card, queues the new line after line 1, and does not
     // rewind already-visible pixels on line 1.
-    ink.apply_at(&reply(66, "klmnopqrst"), mid)?;
+    ink.apply_at(&reply(66, "second line here"), mid)?;
     assert_eq!(card_count(&ink), 1);
     let second_end = ink.reveal_end(mid).expect("stacked line animates");
     assert!(second_end > first_end);
@@ -1083,7 +1200,7 @@ fn typewriter_preserves_card_stacking_and_bounds_burst_duration() -> Result<()> 
 
     // Stacking after settle animates only the newly appended line starting at arrival time.
     let later = second_end + Duration::from_secs(3);
-    ink.apply_at(&reply(92, "uvwxyz1234"), later)?;
+    ink.apply_at(&reply(92, "third line here"), later)?;
     assert_eq!(card_count(&ink), 1);
     let third_end = ink.reveal_end(later).expect("appended line animates");
     assert!(third_end > later);
@@ -1096,7 +1213,8 @@ fn typewriter_preserves_card_stacking_and_bounds_burst_duration() -> Result<()> 
         t0,
     )?;
     let huge_end = huge.reveal_end(t0).expect("huge reply animates");
-    assert!(huge_end <= t0 + Duration::from_millis(2005));
+    assert!(huge_end <= t0 + Duration::from_secs(2));
+    assert!(deadlines(&huge, t0).len() <= 25);
     assert_eq!(pixels_at(&huge, huge_end)?.0, pixels(&huge)?);
     Ok(())
 }

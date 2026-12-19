@@ -24,7 +24,7 @@ impl Preferences {
                 cfg.typewriter.unwrap_or(false),
                 |c, v| c.typewriter = Some(v),
             )
-            .set_subtitle(tr("Reveal replies one character at a time."));
+            .set_subtitle(tr("Reveal replies in short phrases."));
         }
         let g = group(
             &page,

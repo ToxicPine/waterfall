@@ -61,8 +61,8 @@ your draft for this session. If sharing ends first, choose **Copy prompt**
 in the notification. Only the latest unsent prompt is held in memory.
 Changing accounts or quitting clears it.
 
-**Preferences → General → Animate Ink Text** reveals replies one character
-at a time on Wayland. Turn it off mid-reply to show the rest immediately.
+**Preferences → General → Animate Ink Text** reveals replies in short
+phrases on Wayland. Turn it off mid-reply to show the rest immediately.
 The setting is off by default. Set `typewriter = true` in TOML to enable it.
 Pen strokes appear immediately either way.
 

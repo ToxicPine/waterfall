@@ -101,6 +101,10 @@ impl Card {
     }
 
     fn place(&mut self, w: f32, h: f32) {
+        // A second line, whether wrapped or stacked, fills the reply column.
+        if self.is_reply && self.lines.len() > 1 {
+            self.width = self.width.max(self.wrap_width(w as i32) as f32);
+        }
         let width = self.total_width();
         let height = self.height(self.lines.len()) + shadow_depth(self.style.size);
         let room = if self.lines.len() == 1 {
@@ -154,20 +158,26 @@ impl Card {
         self.placement.tx + self.total_width() * self.placement.sx
     }
 
-    fn shape(&mut self, text: &str, w: i32, h: i32, animate: bool) -> Result<()> {
+    fn wrap_width(&self, w: i32) -> i32 {
         let available = (w - 2 * self.style.pad_x as i32).max(1);
-        let compact_wrap = if w >= DESKTOP_WIDTH {
+        if w >= DESKTOP_WIDTH {
             available.min((w as f32 * 0.42) as i32).max(1)
         } else {
             available
-        };
-        let mut shaped = shape_lines(text, f64::from(self.style.size), compact_wrap, animate)?;
+        }
+    }
+
+    fn shape(&mut self, text: &str, w: i32, h: i32, animate: bool) -> Result<()> {
+        let available = (w - 2 * self.style.pad_x as i32).max(1);
+        let wrap = self.wrap_width(w);
+        let mut shaped = shape_lines(text, f64::from(self.style.size), wrap, animate)?;
         // Widen very long standalone replies instead of crushing them into a narrow column.
         if self.lines.is_empty()
-            && compact_wrap < available
+            && wrap < available
             && self.height(shaped.lines.len()) + shadow_depth(self.style.size) > h as f32
         {
             shaped = shape_lines(text, f64::from(self.style.size), available, animate)?;
+            self.width = available as f32;
         }
         self.width = self.width.max(shaped.width);
         self.lines.extend(shaped.lines);
@@ -179,8 +189,8 @@ impl Card {
         self.reveal = Reveal::default();
     }
 
-    pub(super) fn reveal_end(&self, now: Instant) -> Option<Instant> {
-        self.reveal.end(now)
+    pub(super) fn next_reveal(&self, now: Instant) -> Option<Instant> {
+        self.reveal.next(now)
     }
 
     pub(super) fn paint_background_only(&self, pixmap: &mut Pixmap, transform: Transform) {
@@ -233,13 +243,12 @@ impl Card {
         let width = self.total_width();
         let height = self.height(self.lines.len());
         self.paint_background_only(pixmap, transform);
-        let reveal = |index: usize| self.reveal.line(index, &self.lines[index].clusters, now);
         draw_shaped_lines(
             pixmap,
             placed,
             &TextLayout {
                 lines: &self.lines,
-                reveal: Some(&reveal),
+                reveal: now.and_then(|time| self.reveal.visible(time)),
                 pad_x: self.style.pad_x,
                 pad_y: self.style.pad_y,
                 line_height: self.style.line_height,
@@ -297,12 +306,12 @@ impl Drawing {
                 card.place(canvas.width as f32, canvas.height as f32);
             }
             if let Some(now) = now {
-                card.reveal.append(&card.lines, old_len, now);
+                card.reveal.append(&mut card.lines, old_len, now);
             }
             card.last_input_y = anchor.1;
         } else {
             if let Some(now) = now {
-                new.reveal.append(&new.lines, 0, now);
+                new.reveal.append(&mut new.lines, 0, now);
             }
             for item in &self.items {
                 if let Mark::Card(card) = &item.mark {

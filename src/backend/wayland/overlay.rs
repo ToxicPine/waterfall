@@ -379,7 +379,6 @@ fn render_frame(
     ink: &Ink,
     spec: FrameSpec,
     scratch: &mut Option<FrameScratch>,
-    previous_deadline: Option<Instant>,
     now: Instant,
 ) -> Result<(File, Option<Instant>)> {
     let FrameSpec {
@@ -392,14 +391,8 @@ fn render_frame(
         None => tempfile::tempfile_in(&crate::environment::get().temp_dir)?,
     };
     if visible && !ink.is_empty() {
-        let (mut frame, next_frame) = FrameScratch::paint(
-            scratch.take(),
-            ink,
-            (width, height),
-            view,
-            previous_deadline,
-            now,
-        )?;
+        let (mut frame, next_frame) =
+            FrameScratch::paint(scratch.take(), ink, (width, height), view, now)?;
         pixmap_to_bgra_in_place(&mut frame.pixels);
         if next_frame.is_some() {
             write_animated_frame(&file, frame.pixels.data())?;
@@ -530,7 +523,6 @@ impl Overlay {
                 view: self.view,
             },
             &mut self.scratch,
-            self.next_frame,
             Instant::now(),
         )?;
         let stride = w * 4;
@@ -712,7 +704,6 @@ mod tests {
                 view: None,
             },
             &mut scratch,
-            None,
             now,
         )?;
         assert!(next.is_none() && scratch.is_none());
@@ -735,7 +726,6 @@ mod tests {
                 view: None,
             },
             &mut scratch,
-            None,
             now,
         )?;
         assert!(next.is_none() && scratch.is_none());
@@ -751,7 +741,6 @@ mod tests {
                 view: None,
             },
             &mut scratch,
-            None,
             now,
         )?;
         assert!(next.is_none() && scratch.is_none());
@@ -811,7 +800,6 @@ mod tests {
                 view: None,
             },
             &mut scratch,
-            None,
             t0,
         )?;
         assert!(active_next.is_some() && scratch.is_some());
@@ -836,7 +824,6 @@ mod tests {
                 view: None,
             },
             &mut scratch,
-            active_next,
             t0 + Duration::from_millis(25),
         )?;
         assert!(hidden_next.is_none() && scratch.is_none());
@@ -851,7 +838,6 @@ mod tests {
                 view: None,
             },
             &mut scratch,
-            None,
             t0 + Duration::from_millis(40),
         )?;
         assert!(resumed_next.is_some());
@@ -868,7 +854,6 @@ mod tests {
                 view: None,
             },
             &mut scratch,
-            resumed_next,
             t0 + Duration::from_secs(5),
         )?;
         assert!(settled_next.is_none() && scratch.is_none());

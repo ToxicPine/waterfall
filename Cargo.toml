@@ -48,6 +48,7 @@ toml = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
 tract-onnx = "0.22"
+unicode-linebreak = "0.1"
 unicode-script = "0.5"
 unicode-segmentation = "1"
 uuid = { version = "1", features = ["v4", "serde"] }

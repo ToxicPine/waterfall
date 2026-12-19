@@ -5335,6 +5335,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "tract-onnx",
+ "unicode-linebreak",
  "unicode-script",
  "unicode-segmentation",
  "uuid",

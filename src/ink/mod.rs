@@ -557,10 +557,10 @@ impl Ink {
         scratch: &mut PaintScratch,
     ) -> Result<Option<Instant>> {
         self.paint_with_time(pixmap, view, self.typewriter.then_some(now), scratch)?;
-        Ok(self.reveal_end(now))
+        Ok(self.next_reveal(now))
     }
 
-    pub(crate) fn reveal_end(&self, now: Instant) -> Option<Instant> {
+    fn next_reveal(&self, now: Instant) -> Option<Instant> {
         if !self.typewriter {
             return None;
         }
@@ -568,10 +568,10 @@ impl Ink {
             .items
             .iter()
             .filter_map(|item| match &item.mark {
-                Mark::Card(card) => card.reveal_end(now),
+                Mark::Card(card) => card.next_reveal(now),
                 Mark::Pen(_) => None,
             })
-            .max()
+            .min()
     }
 
     fn paint_with_time(

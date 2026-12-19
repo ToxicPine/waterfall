@@ -177,41 +177,75 @@ fn layout(text: &str, size: f64, max_width: i32, weight: Weight, spacing: f64) -
 
 pub(super) struct ShapedLine {
     glyphs: Box<[LayoutGlyph]>,
-    pub(super) clusters: Box<[usize]>,
+    pub(super) chunk_ends: Box<[usize]>,
     baseline: f32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum LineReveal {
-    None,
-    UpToStart(usize),
-    All,
+// In scripts without spaces, prefer a clause or a wrapped line over an
+// arbitrary cut between ideographs. The line breaker also handles NBSP,
+// numeric punctuation, opening quotes and other context-sensitive cases.
+fn phrase_boundary(c: char) -> bool {
+    use unicode_linebreak::{BreakClass, break_property};
+    c.is_whitespace()
+        || matches!(
+            break_property(c as u32),
+            BreakClass::ClosePunctuation
+                | BreakClass::CloseParenthesis
+                | BreakClass::Exclamation
+                | BreakClass::InfixSeparator
+                | BreakClass::ZeroWidthSpace
+        )
 }
 
-// A reveal step must never split either a shaped glyph cluster or a grapheme.
-// Keep byte offsets in reading order, including for RTL and mixed-direction runs.
-fn logical_clusters(text: &str, glyphs: &[LayoutGlyph]) -> Vec<usize> {
-    use unicode_segmentation::GraphemeCursor;
+fn chunk_ends(text: &str, glyphs: &[LayoutGlyph]) -> Vec<usize> {
+    use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
 
-    let mut spans: Vec<_> = glyphs.iter().map(|g| (g.start, g.end, g.w)).collect();
-    spans.sort_unstable_by_key(|&(start, end, _)| (start, end));
-    let mut clusters = Vec::new();
-    let mut covered = 0;
-    for (start, end, width) in spans {
-        if let Some(last) = clusters.last_mut()
-            && (start < covered
-                || width == 0.0
-                || !GraphemeCursor::new(start, text.len(), true)
-                    .is_boundary(text, 0)
-                    .unwrap_or(false))
-        {
-            *last = start;
-        } else {
-            clusters.push(start);
+    let Some(start) = glyphs.iter().map(|g| g.start).min() else {
+        return Vec::new();
+    };
+    let end = glyphs.iter().map(|g| g.end).max().unwrap();
+    // Layout runs may be in visual order. Sweep the glyph spans in reading
+    // order to reject breaks inside a ligature or a combining sequence.
+    let mut spans: Vec<_> = glyphs.iter().map(|g| (g.start, g.end)).collect();
+    spans.sort_unstable();
+    let mut spans = spans.into_iter().peekable();
+    let mut covered = start;
+    let mut chunk = start;
+    let mut ends = Vec::new();
+    for (offset, _) in unicode_linebreak::linebreaks(&text[start..end]) {
+        let at = start + offset;
+        if at == end {
+            break;
         }
-        covered = covered.max(end);
+        if !text[..at].ends_with(phrase_boundary) {
+            continue;
+        }
+        while let Some((_, right)) = spans.next_if(|&(left, _)| left < at) {
+            covered = covered.max(right);
+        }
+        if covered > at
+            || !GraphemeCursor::new(at, text.len(), true)
+                .is_boundary(text, 0)
+                .unwrap_or(false)
+        {
+            continue;
+        }
+        // Carry short words such as "in" or "the" into the next group.
+        if text[chunk..at].trim().graphemes(true).nth(3).is_none() {
+            continue;
+        }
+        ends.push(at);
+        chunk = at;
     }
-    clusters
+    let tail = text[chunk..end].trim();
+    if let Some(last) = ends.last_mut()
+        && tail.graphemes(true).nth(1).is_none()
+    {
+        *last = end;
+    } else if !tail.is_empty() {
+        ends.push(end);
+    }
+    ends
 }
 
 pub(super) struct ShapedText {
@@ -249,14 +283,14 @@ pub(super) fn shape_lines(
             glyphs.iter().map(|g| g.x + g.w).fold(0.0_f32, f32::max)
         };
         max_w = max_w.max(line_w.ceil());
-        let clusters = if animate {
-            logical_clusters(run.text, &glyphs)
+        let chunk_ends = if animate {
+            chunk_ends(run.text, &glyphs)
         } else {
             Vec::new()
         };
         lines.push(ShapedLine {
             glyphs: glyphs.into_boxed_slice(),
-            clusters: clusters.into_boxed_slice(),
+            chunk_ends: chunk_ends.into_boxed_slice(),
             baseline: run.line_y - run.line_top,
         });
     }
@@ -270,7 +304,7 @@ pub(super) fn shape_lines(
 
 pub(super) struct TextLayout<'a> {
     pub(super) lines: &'a [ShapedLine],
-    pub(super) reveal: Option<&'a dyn Fn(usize) -> LineReveal>,
+    pub(super) reveal: Option<super::reveal::Cut>,
     pub(super) pad_x: f32,
     pub(super) pad_y: f32,
     pub(super) line_height: f32,
@@ -291,17 +325,14 @@ fn rasterize_shaped_lines(
     let (ox, oy) = origin;
     let (dx, dy) = subpixel;
     for (index, line) in layout.lines.iter().enumerate() {
-        let reveal = layout
-            .reveal
-            .map(|reveal| reveal(index))
-            .unwrap_or(LineReveal::All);
-        if reveal == LineReveal::None {
-            continue;
+        if layout.reveal.is_some_and(|cut| index > cut.line) {
+            break;
         }
         let y = layout.pad_y + index as f32 * layout.line_height + line.baseline;
         for glyph in &line.glyphs {
-            if let LineReveal::UpToStart(max_start) = reveal
-                && glyph.start > max_start
+            if let Some(cut) = layout.reveal
+                && index == cut.line
+                && glyph.start >= cut.end
             {
                 continue;
             }

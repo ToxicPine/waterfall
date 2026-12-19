@@ -206,8 +206,8 @@ fn paint_png(
     previous: Option<(Instant, FrameScratch)>,
     now: Instant,
 ) -> Result<Option<(Instant, FrameScratch)>> {
-    let (deadline, scratch) = previous.unzip();
-    let (mut frame, next) = FrameScratch::paint(scratch, ink, size, None, deadline, now)?;
+    let scratch = previous.map(|(_, frame)| frame);
+    let (mut frame, next) = FrameScratch::paint(scratch, ink, size, None, now)?;
     unpremultiply(&mut frame.pixels);
     // Most of the screen is transparent. Skip adaptive filtering on
     // every frame and let deflate compress those empty runs.
@@ -487,7 +487,7 @@ mod tests {
     fn gnome_reveals_text_and_stops_scheduling_when_finished_or_disabled() -> Result<()> {
         let start = Instant::now();
         let reply = serde_json::json!({
-            "type": "text1", "points": [[55, 30]], "text": "Citrus", "color": "cyan"
+            "type": "text1", "points": [[55, 30]], "text": "Citrus fruits taste great.", "color": "cyan"
         });
         let render = |ink: &Ink, previous, now| -> Result<_> {
             let mut png = Vec::new();
@@ -502,11 +502,11 @@ mod tests {
         ink.reset();
         ink.set_typewriter(true);
         ink.apply_at(&reply, start)?;
-        let end = ink.reveal_end(start).expect("a short label should animate");
+        let end = start + Duration::from_secs(2);
         let (first, next) = render(&ink, None, start)?;
         let deadline = next.as_ref().unwrap().0;
         assert!(start < deadline && deadline < end);
-        let (middle, next) = render(&ink, next, start + (end - start) / 2)?;
+        let (middle, next) = render(&ink, next, deadline)?;
         assert!(first != middle && middle != complete && next.is_some());
         let (last, idle) = render(&ink, next, end)?;
         assert!(last == complete && idle.is_none());
