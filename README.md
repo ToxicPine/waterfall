@@ -6,19 +6,40 @@ While sharing, Skydive can see and control your desktop.
 
 ![Waterfall on GNOME with Oranges circled and labeled Citrus in screen ink](docs/images/controls.png)
 
-## Install on NixOS with GNOME
+## Set up on GNOME
 
-You need GNOME on Wayland and a ChatGPT account with Skydive access.
-This setup starts with the microphone off.
+You need **GNOME on Wayland** and a ChatGPT account with Skydive access.
+Choose one installation method. Both include the GNOME extension for
+screen ink, global shortcuts and window placement.
 
-Add Waterfall to your system flake’s inputs.
+### AppImage + GNOME extension
+
+Sign in to GitHub and open the latest successful [AppImage build](https://github.com/ToxicPine/waterfall/actions/workflows/appimage.yml).
+Under **Artifacts**, download `Waterfall-x86_64` or `Waterfall-aarch64`
+to match `uname -m`. Unzip it and run these commands in the extracted folder.
+
+```sh
+chmod +x Waterfall-*.AppImage
+./Waterfall-*.AppImage --install
+```
+
+This adds Waterfall to Activities and installs the app and extension for
+your user. Without FUSE, use `APPIMAGE_EXTRACT_AND_RUN=1 ./Waterfall-*.AppImage --install` instead.
+
+To build it yourself on Linux, run `nix build .#appimage` in the checkout,
+then `./result/Waterfall-*.AppImage --install`.
+
+### NixOS module
+
+For a system-wide installation with the microphone off by default, add
+Waterfall to your flake’s inputs.
 
 ```nix
 inputs.waterfall.url = "github:ToxicPine/waterfall";
 ```
 
-Include `waterfall` in the arguments to `outputs`. Append these two entries to
-your host’s existing `modules` list in `nixpkgs.lib.nixosSystem`.
+Add `waterfall` to the arguments of `outputs` and append these two entries
+to your host’s `modules` list.
 
 ```nix
 waterfall.nixosModules.default
@@ -34,13 +55,14 @@ waterfall.nixosModules.default
 }
 ```
 
-Log out and back in. If you manage extensions yourself, enable
-**Waterfall Click-Through Overlay** in GNOME Extensions.
-
 ## Try screen ink
 
-1. Open **Waterfall** from Activities. The default profile can use an existing
-   Codex ChatGPT login. Otherwise, choose **Sign In with ChatGPT**.
+If the extension isn’t active, log out and back in, then enable
+**Waterfall Click-Through Overlay** in Extensions. Open **Waterfall**
+from Activities.
+
+1. Waterfall can use your existing Codex ChatGPT login. Otherwise, choose
+   **Sign In with ChatGPT**. Check the microphone toggle before sharing.
 2. In Text Editor, type *Apples*, *Oranges*, and *Pears* on separate lines.
    When the controls show **Ready**, click ▶ or press **Super+Shift+G**.
 3. In GNOME’s Remote Desktop dialog, select your display, turn on **Allow
@@ -67,8 +89,9 @@ Log out and back in. If you manage extensions yourself, enable
   draft, click **Copy prompt** in the notification to keep it.
 - Ink sits over your apps. Use **Preferences → General → Clear Overlay**
   to remove it without stopping the session.
-- For larger text, set **General → Ink Text Scale** to `125` and reconnect.
-  For voice input, enable **Audio → Microphone on Connect**.
+- In **General**, enable **Animate Ink Text** to reveal short phrases.
+  For larger text, set **Ink Text Scale** to `125` and reconnect.
+- For voice input, enable **Audio → Microphone on Connect**.
 
 Preferences saves your overrides in `~/.config/waterfall/config.toml`.
 For connection issues, run `waterfall --probe` or see the
