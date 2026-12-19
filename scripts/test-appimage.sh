@@ -7,9 +7,13 @@ package=".#packages.${system}.appimage"
 dir=${1:-result}
 image="${dir}/$(nix eval --raw "${package}.name")"
 (cd "${dir}" && sha256sum -c SHA256SUMS)
-test "$("${image}" --appimage-updateinformation)" = "$(nix eval --raw "${package}.updateInformation")"
-grep -aFxq "URL: $(nix eval --raw "${package}.downloadUrl")" "${image}.zsync"
-grep -aFxq "Length: $(stat -c%s "${image}")" "${image}.zsync"
+embedded=$("${image}" --appimage-updateinformation)
+expected=$(nix eval --raw "${package}.updateInformation")
+[[ ${embedded} == "${expected}" ]]
+url=$(nix eval --raw "${package}.downloadUrl")
+length=$(stat -c%s "${image}")
+grep -aFxq "URL: ${url}" "${image}.zsync"
+grep -aFxq "Length: ${length}" "${image}.zsync"
 
 root=$(mktemp -d)
 trap 'rm -rf "${root}"' EXIT
@@ -50,12 +54,12 @@ mkdir "${appdir}"
 cat > "${appdir}/bwrap" <<'SH'
 #!/bin/sh
 set -eu
-if [ "${REQUEST}" = manual ]; then
-    cp "${HOME}/candidate" "${WATERFALL_UPDATE_DIR}/restart"
+if [ "${REQUEST:?}" = manual ]; then
+    cp "${HOME}/candidate" "${WATERFALL_UPDATE_DIR:?}/restart"
     # A separate install replaces the executable while Waterfall is running.
-    mv "${HOME}/manual" "${APPIMAGE}"
+    mv "${HOME}/manual" "${APPIMAGE:?}"
 else
-    cp "${HOME}/candidate" "${WATERFALL_UPDATE_DIR}/${REQUEST}"
+    cp "${HOME}/candidate" "${WATERFALL_UPDATE_DIR:?}/${REQUEST:?}"
 fi
 SH
 cat > "${root}/original" <<'SH'
@@ -65,9 +69,9 @@ SH
 cat > "${root}/candidate" <<'SH'
 #!/bin/sh
 set -eu
-test "${APPIMAGE_EXTRACT_AND_RUN}" = 1
+test "${APPIMAGE_EXTRACT_AND_RUN:?}" = 1
 echo "new ${1:-launch}" >> "${HOME}/log"
-if [ "${1:-}" = --refresh ]; then exit "${INSTALL_STATUS}"; fi
+if [ "${1:-}" = --refresh ]; then exit "${INSTALL_STATUS:?}"; fi
 SH
 chmod +x "${appdir}/bwrap" "${root}/original" "${root}/candidate"
 target="${root}/.local/bin/waterfall"

@@ -64,7 +64,8 @@ launch() (
     for path in /*; do
         case "${path}" in
             /dev|/proc) continue ;;
-            /nix) if [ ! -d /nix/store ]; then continue; fi ;;
+            /nix) [ -d /nix/store ] || continue ;;
+            *) : ;;
         esac
         set -- --bind-try "${path}" "${path}" "$@"
     done

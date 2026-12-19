@@ -29,9 +29,18 @@ fi
 }
 id=io.github.ToxicPine.Waterfall
 binary=${WATERFALL_TEST_BINARY}
-enabled() {
-    gdbus call --session --dest "${id}" --object-path "/${id//.//}" \
-        --method org.gtk.Actions.Describe "$1" | grep -q '((true,'
+# A missing action or a D-Bus error must never count as a disabled action.
+expect_action() {
+    local action=$1 expected=$2 attempts=${3:-1} state i
+    for ((i = 0; i < attempts; i++)); do
+        if state=$(gdbus call --session --dest "${id}" --object-path "/${id//.//}" \
+            --method org.gtk.Actions.Describe "${action}"); then
+            [[ ${state} == "((${expected},"* ]] && return 0
+        fi
+        sleep .1
+    done
+    printf 'Expected %s enabled=%s, got %s\n' "${action}" "${expected}" "${state}" >&2
+    return 1
 }
 if [[ ${2-} == --no-input ]]; then
     # Simulate AppRun even for a native build. Environment variables alone
@@ -41,13 +50,9 @@ if [[ ${2-} == --no-input ]]; then
     pid=$!
     trap 'kill "${pid}" 2>/dev/null || true' EXIT
     gdbus wait --session --timeout 6 "${id}"
-    for _ in {1..60}; do
-        enabled settings && break
-        sleep .1
-    done
-    enabled settings
-    ! enabled toggle || exit 1
-    ! enabled command || exit 1
+    expect_action settings true 60
+    expect_action toggle false
+    expect_action command false
     grep -q 'Desktop control unavailable' "${HOME}/blocked.log"
     # No tray host runs on this bus. The menu should still be available to
     # a host that starts later, even when desktop control is unavailable.
@@ -73,6 +78,15 @@ stdbuf -oL dbus-monitor --session "interface='org.freedesktop.Notifications',mem
     "interface='org.gtk.Notifications',member='AddNotification'" >"${HOME}/notifications" &
 monitor=$!
 trap 'kill "${pid:-}" "${wm}" "${monitor}" 2>/dev/null || true' EXIT
+expect_output() {
+    local expected=$1 actual
+    shift
+    actual=$("$@")
+    if [[ ${actual} != "${expected}" ]]; then
+        printf 'Expected %s from %s, got %s\n' "${expected}" "$*" "${actual}" >&2
+        return 1
+    fi
+}
 wait_window() {
     timeout 8 xdotool search --onlyvisible --sync --limit 1 --name "^$1$"
 }
@@ -89,12 +103,13 @@ edges() {
     '
 }
 drag_pill() {
-    local before
+    local before after
     before=$(edges "${pill}")
     xdotool mousemove --window "${pill}" "$1" 21 mousedown 1 sleep .1 \
         mousemove_relative 18 12 sleep .1 mousemove_relative 25 20 sleep .1 mouseup 1
     sleep .15
-    [[ $(edges "${pill}") != "${before}" ]]
+    after=$(edges "${pill}")
+    [[ ${after} != "${before}" ]]
 }
 quit() {
     gapplication action "${id}" quit
@@ -111,42 +126,37 @@ if [[ ${2-} == --live-editor ]]; then
     pid=$!
     pill=$(wait_window Waterfall)
     start_sharing() {
-        for _ in {1..60}; do
-            enabled toggle && break
-            sleep .1
-        done
+        expect_action toggle true 60
         gapplication action "${id}" toggle
-        for _ in {1..60}; do
-            enabled command && return
-            sleep .1
-        done
-        return 1
+        expect_action command true 60
     }
     start_sharing
     xdotool windowactivate --sync "${pill}"
     xdotool key ctrl+l
     editor=$(wait_window 'Waterfall Command')
     sleep .25
-    [[ $(xdotool getwindowfocus) == "${editor}" ]]
+    expect_output "${editor}" xdotool getwindowfocus
     single=$(height "${editor}")
-    read -r width height < <(xdotool getdisplaygeometry)
+    geometry=$(xdotool getdisplaygeometry)
+    read -r width height <<<"${geometry}"
     origin=$(edges "${editor}")
     [[ ${origin} == "$((width - 16)) $((height - 16))" ]]
     xdotool type 'private draft'
     xdotool key shift+Return
     sleep .25
-    [[ $(height "${editor}") -gt ${single} ]]
-    [[ $(edges "${editor}") == "${origin}" ]]
+    current_height=$(height "${editor}")
+    ((current_height > single))
+    expect_output "${origin}" edges "${editor}"
     for i in {1..20}; do
         xdotool type --delay 1 "Line ${i}"
         xdotool key shift+Return
     done
     sleep .35
-    [[ $(height "${editor}") == 240 ]]
-    [[ $(edges "${editor}") == "${origin}" ]]
+    expect_output 240 height "${editor}"
+    expect_output "${origin}" edges "${editor}"
     gapplication action "${id}" toggle
     sleep .5
-    ! enabled command || exit 1
+    expect_action command false
     ! xdotool search --onlyvisible --name '^Waterfall Command$' || exit 1
     grep -q 'Sharing ended. Prompt not sent.' "${HOME}/notifications"
     grep -q 'Copy prompt' "${HOME}/notifications"
@@ -163,7 +173,7 @@ if [[ ${2-} == --live-editor ]]; then
     gapplication action "${id}" command
     editor=$(wait_window 'Waterfall Command')
     sleep .25
-    [[ $(height "${editor}") == "${single}" ]]
+    expect_output "${single}" height "${editor}"
     xdotool type 'new request'
     xdotool key Return
     sleep .35
@@ -172,20 +182,22 @@ if [[ ${2-} == --live-editor ]]; then
     gapplication action "${id}" command
     editor=$(wait_window 'Waterfall Command')
     sleep .25
-    [[ $(height "${editor}") == "${single}" ]]
-    [[ $(edges "${editor}") == "${origin}" ]]
+    expect_output "${single}" height "${editor}"
+    expect_output "${origin}" edges "${editor}"
     # An ordinary dismissal keeps the draft. A switch to a different Codex account
     # closes the private window and clears the draft before it can be shown again.
     xdotool type 'first account only'
     xdotool key shift+Return
     sleep .3
-    [[ $(height "${editor}") -gt ${single} ]]
+    current_height=$(height "${editor}")
+    ((current_height > single))
     xdotool key ctrl+w
     sleep .25
     gapplication action "${id}" command
     editor=$(wait_window 'Waterfall Command')
     sleep .25
-    [[ $(height "${editor}") -gt ${single} ]]
+    current_height=$(height "${editor}")
+    ((current_height > single))
     printf '%s\n' '{"tokens":{"access_token":"offline-other","account_id":"other"}}' >"${HOME}/.codex/auth.json"
     # Account changes are detected by the read-only account monitor.
     for _ in {1..90}; do
@@ -195,10 +207,10 @@ if [[ ${2-} == --live-editor ]]; then
     ! xdotool search --onlyvisible --name '^Waterfall Command$' || exit 1
     # An identity change during sharing requires reauthentication. No
     # prompt recovery action may carry over to the next account.
-    ! enabled command || exit 1
-    ! enabled toggle || exit 1
+    expect_action command false
+    expect_action toggle false
     grep -q 'Sign-in expired' "${HOME}/notifications"
-    [[ $(grep -c 'Sharing ended. Prompt not sent.' "${HOME}/notifications") == 1 ]]
+    expect_output 1 grep -c 'Sharing ended. Prompt not sent.' "${HOME}/notifications"
     ! grep -q 'first account only' "${HOME}/log" "${HOME}/notifications" || exit 1
     quit
     exit
@@ -214,10 +226,11 @@ drag_pill 21 # grip
 # Cancel the method chooser before it starts either authentication flow.
 xdotool mousemove --window "${pill}" 160 21 click 1
 sleep .45
-[[ $(xdotool getwindowfocus) != "${pill}" ]]
+focus=$(xdotool getwindowfocus)
+[[ ${focus} != "${pill}" ]]
 xdotool key Escape
 sleep .45
-[[ $(xdotool getwindowfocus) == "${pill}" ]]
+expect_output "${pill}" xdotool getwindowfocus
 # Only the sign-in action and window affordances are available.
 xdotool mousemove --window "${pill}" "$((width_signed_out - 21))" 21 click 1
 sleep .25
@@ -244,24 +257,20 @@ for _ in {1..50}; do
 done
 grep -q "Couldn’t check your account" "${HOME}/notifications"
 ! grep -q 'Sign-in expired' "${HOME}/notifications" || exit 1
-! enabled toggle || exit 1
+expect_action toggle false
 printf '%s\n' '{"tokens":{"access_token":"offline-test","account_id":"fake"}}' >"${HOME}/.codex/auth.json"
-for _ in {1..100}; do
-    enabled toggle && break
-    sleep .2
-done
-enabled toggle
+expect_action toggle true 200
 ! grep -q '"message":"starting"' "${HOME}/log" || exit 1
 sleep .3
-[[ $(pill_width "${pill}") == "${width_signed_out}" ]]
-[[ $(height "${pill}") == "${height_signed_out}" ]]
+expect_output "${width_signed_out}" pill_width "${pill}"
+expect_output "${height_signed_out}" height "${pill}"
 drag_pill 120 # status label
 drag_pill 58  # empty space to its left
 drag_pill 179 # empty space to its right
 xdotool key ctrl+comma
 settings=$(wait_window 'Preferences')
 sleep .3
-[[ $(xdotool getwindowfocus) == "${settings}" ]]
+expect_output "${settings}" xdotool getwindowfocus
 # A standalone Preferences window needs its own identity when the controls are hidden.
 xprop -id "${settings}" _GTK_APPLICATION_ID | grep -Fq "\"${id}\""
 xdotool key ctrl+w
@@ -272,26 +281,26 @@ sleep .3
 gapplication action "${id}" settings
 settings=$(wait_window 'Preferences')
 sleep .3
-[[ $(xdotool getwindowfocus) == "${settings}" ]]
+expect_output "${settings}" xdotool getwindowfocus
 xdotool key alt+F4
 sleep .35
 ! xdotool search --onlyvisible --name '^Preferences$' || exit 1
 xdotool windowactivate --sync "${pill}"
 xdotool key ctrl+l
 sleep .25
-! enabled command || exit 1
+expect_action command false
 ! xdotool search --onlyvisible --name '^Waterfall Command$' || exit 1
 gapplication action "${id}" toggle
 sleep .7
 grep -q 'NotADirectory' "${HOME}/log"
 grep -q 'Session failed' "${HOME}/notifications"
-! enabled command || exit 1
+expect_action command false
 # Lose the bound identity and attempt to connect before the next periodic check.
 rm "${HOME}/.codex/auth.json"
 gapplication action "${id}" toggle
 sleep .7
-[[ $(pill_width "${pill}") == "${width_signed_out}" ]]
-[[ $(height "${pill}") == "${height_signed_out}" ]]
+expect_output "${width_signed_out}" pill_width "${pill}"
+expect_output "${height_signed_out}" height "${pill}"
 drag_pill 21 # reauthentication grip
 xdotool windowactivate --sync "${pill}"
 xdotool key ctrl+l ctrl+comma
@@ -302,6 +311,7 @@ grep -q 'account access lost' "${HOME}/log"
 ! grep -E 'CRITICAL|panicked' "${HOME}/log" "${HOME}/login.log" || exit 1
 quit
 # A partial personal configuration inherits the system's command corner.
+[[ ${XDG_CONFIG_DIRS:?} == "${HOME}/etc/xdg" ]]
 mkdir -p "${XDG_CONFIG_DIRS}/waterfall" "${HOME}/.config/waterfall"
 echo 'command_corner = "top-left"' >"${XDG_CONFIG_DIRS}/waterfall/config.toml"
 # An incomplete wake model must leave the regular manual controls available.
@@ -311,7 +321,7 @@ WATERFALL_ACCESS_TOKEN=offline-test "${binary}" 2>"${HOME}/defaults.log" &
 pid=$!
 pill=$(wait_window Waterfall)
 sleep .5
-! enabled command || exit 1
+expect_action command false
 gdbus call --session --dest "${id}" --object-path "/${id//.//}" \
     --method org.gtk.Actions.Describe corner | grep -q 'top-left'
 grep -q '"kind":"wake_assets"' "${HOME}/defaults.log"
@@ -328,6 +338,6 @@ grep -q 'Startup failed' "${HOME}/notifications"
 result=0
 WATERFALL_ACCESS_TOKEN=$'private_override\nvalue' timeout 6 "${binary}" 2>"${HOME}/environment.log" || result=$?
 [[ ${result} == 1 ]]
-[[ $(grep -c '"environment_key":"WATERFALL_ACCESS_TOKEN"' "${HOME}/environment.log") == 1 ]]
+expect_output 1 grep -c '"environment_key":"WATERFALL_ACCESS_TOKEN"' "${HOME}/environment.log"
 ! grep -E 'CRITICAL|panicked|private_override' "${HOME}/environment.log" "${HOME}/notifications" || exit 1
 echo 'GTK desktop smoke test passed'
