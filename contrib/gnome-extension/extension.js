@@ -1,5 +1,6 @@
 import Cairo from 'cairo';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
@@ -79,11 +80,25 @@ export default class WaterfallOverlayExtension extends Extension {
             if (!win.located_on_workspace(active))
                 win.change_workspace(active);
         };
+        // Overview can move just the window. Let Mutter finish any accompanying
+        // workspace switch before deciding whether the controls need to move back.
+        const moved = () => {
+            if (this._controls.later || win.located_on_workspace(manager.get_active_workspace()))
+                return;
+            const laters = global.compositor.get_laters();
+            this._controls.later = laters.add(Meta.LaterType.BEFORE_REDRAW, () => {
+                this._controls.later = 0;
+                follow();
+                return GLib.SOURCE_REMOVE;
+            });
+        };
         // Mutter chooses the destination's focus before workspace-switched.
         // Moving earlier can give the controls focus instead of the user's app.
         this._controls = {
             win,
+            later: 0,
             switched: manager.connect('workspace-switched', follow),
+            moved: win.connect('workspace-changed', moved),
             unmanaged: win.connect('unmanaged', () => this._forgetControls()),
         };
         follow();
@@ -92,8 +107,11 @@ export default class WaterfallOverlayExtension extends Extension {
     _forgetControls() {
         if (!this._controls)
             return;
-        const {win, switched, unmanaged} = this._controls;
+        const {win, switched, moved, unmanaged, later} = this._controls;
+        if (later)
+            global.compositor.get_laters().remove(later);
         global.workspace_manager.disconnect(switched);
+        win.disconnect(moved);
         win.disconnect(unmanaged);
         this._controls = null;
     }
