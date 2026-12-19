@@ -1,7 +1,7 @@
 # German translation of Waterfall.
 msgid ""
 msgstr ""
-"Project-Id-Version: waterfall 0.2.1\n"
+"Project-Id-Version: waterfall 0.2.2\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-19 02:27+0000\n"
 "PO-Revision-Date: 2026-12-18 00:00+0000\n"
