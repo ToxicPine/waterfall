@@ -25,6 +25,10 @@ fn refresh_rejection_requires_an_authentication_error() {
     assert!(!refresh_rejected(StatusCode::BAD_GATEWAY, ""));
 }
 
+pub(super) async fn resolve_with(env: &ResolveEnv) -> Result<Credentials> {
+    super::resolve_with(env, &Accounts::default()).await
+}
+
 fn write_fixture(path: &Path, content: &str) -> Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
@@ -206,10 +210,11 @@ async fn malformed_or_incomplete_auth_json_errors_cleanly() -> Result<()> {
         .await
         .unwrap_err();
         assert!(
-            err.to_string().contains("auth.json")
-                || err.to_string().contains("Incomplete Codex account"),
+            err.is::<AccountUnavailable>(),
             "{name}: unexpected error {err:#}"
         );
+        let detail = format!("{err:#}");
+        assert!(detail.contains("auth.json") || detail.contains("Incomplete Codex account"));
     }
     Ok(())
 }
@@ -236,13 +241,18 @@ done
 "#,
     )?;
 
-    let creds = resolve_with(&ResolveEnv {
-        codex_home: Some(dir.path().join("missing-home")),
+    // Both paths must select the app-server even if a broken file exists.
+    write_fixture(&dir.path().join("auth.json"), "{broken")?;
+    let env = ResolveEnv {
+        codex_home: Some(dir.path().to_owned()),
         codex_bin: Some(script),
         app_server_timeout: Duration::from_secs(3),
         ..base_env()
-    })
-    .await?;
+    };
+    let mut accounts = Accounts::default();
+    let status = inspect_status_with(&env).await;
+    accounts.bind(status.summary().unwrap());
+    let creds = super::resolve_with(&env, &accounts).await?;
     assert_eq!(creds.access_token(), "rpc-secret-tok");
     assert_eq!(creds.account_id(), Some("rpc-acct-42"));
     assert_eq!(creds.source(), &AuthSource::CodexAppServer);
@@ -306,23 +316,118 @@ async fn fallback_to_codex_app_server_times_out_and_tears_down_child() -> Result
     .await
     .unwrap_err();
     assert!(started.elapsed() < Duration::from_secs(3));
-    assert!(err.to_string().contains("timed out"), "{err:#}");
+    assert!(format!("{err:#}").contains("timed out"), "{err:#}");
+    assert!(err.is::<AccountUnavailable>());
+    assert!(!err.is::<SignInRequired>());
     Ok(())
 }
 
 #[tokio::test]
-async fn missing_auth_and_codex_gives_actionable_hint() -> Result<()> {
+async fn missing_codex_and_no_login_is_an_ordinary_signed_out_state() -> Result<()> {
     let dir = tempfile::tempdir()?;
-    let err = resolve_with(&ResolveEnv {
+    let env = ResolveEnv {
         codex_home: Some(dir.path().join("missing")),
         ..base_env()
-    })
-    .await
-    .unwrap_err();
-    let msg = err.to_string();
-    assert!(msg.contains("waterfall --login"), "{msg}");
-    assert!(msg.contains("codex login"), "{msg}");
-    assert!(msg.contains(ENV_ACCESS_TOKEN), "{msg}");
+    };
+    assert!(matches!(
+        inspect_status_with(&env).await,
+        AuthStatus::SignedOut
+    ));
+    let error = resolve_with(&env).await.unwrap_err();
+    assert!(error.is::<SignInRequired>());
+    assert!(!format!("{error:#}").contains("Codex"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_codex_api_key_is_not_a_chatgpt_login() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    write_fixture(
+        &dir.path().join("auth.json"),
+        r#"{"OPENAI_API_KEY":"fixture"}"#,
+    )?;
+    let env = ResolveEnv {
+        codex_home: Some(dir.path().to_owned()),
+        ..base_env()
+    };
+    assert!(matches!(
+        inspect_status_with(&env).await,
+        AuthStatus::SignedOut
+    ));
+    assert!(resolve_with(&env).await.unwrap_err().is::<SignInRequired>());
+    Ok(())
+}
+
+#[tokio::test]
+async fn provider_failure_is_distinct_from_sign_out_and_recovery_respects_identity() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join("auth.json");
+    let env = ResolveEnv {
+        codex_home: Some(dir.path().to_owned()),
+        ..base_env()
+    };
+    let write_account = |id: &str| {
+        write_fixture(
+            &file,
+            &json!({"tokens":{"access_token":"fixture","account_id":id}}).to_string(),
+        )
+    };
+    write_account("original")?;
+    let mut accounts = Accounts::default();
+    accounts.bind(inspect_status_with(&env).await.summary().unwrap());
+    write_fixture(&file, r#"{"tokens":"private-sentinel"}"#)?;
+    assert!(matches!(
+        inspect_status_with(&env).await,
+        AuthStatus::Unavailable(_)
+    ));
+    let error = super::resolve_with(&env, &accounts).await.unwrap_err();
+    assert!(!error.is::<SignInRequired>());
+    assert!(!format!("{error:#}").contains("private-sentinel"));
+    write_account("original")?;
+    assert!(super::resolve_with(&env, &accounts).await.is_ok());
+    write_account("other")?;
+    assert!(
+        super::resolve_with(&env, &accounts)
+            .await
+            .unwrap_err()
+            .is::<SignInRequired>()
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn app_server_distinguishes_no_account_from_provider_failure() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let script = write_executable_script(
+        dir.path(),
+        "codex",
+        r#"#!/bin/sh
+read -r init
+echo '{"id":1,"result":{}}'
+read -r initialized
+read -r account
+cat "$0.reply"
+"#,
+    )?;
+    let env = ResolveEnv {
+        codex_bin: Some(script.clone()),
+        ..base_env()
+    };
+    let reply = script.with_extension("reply");
+    write_fixture(&reply, r#"{"id":2,"result":{"account":null}}"#)?;
+    assert!(matches!(
+        inspect_status_with(&env).await,
+        AuthStatus::SignedOut
+    ));
+    write_fixture(
+        &reply,
+        r#"{"id":2,"error":{"code":-32001,"message":"private-sentinel"}}"#,
+    )?;
+    let AuthStatus::Unavailable(error) = inspect_status_with(&env).await else {
+        panic!("Unexpected sign-out");
+    };
+    let detail = format!("{error:#}");
+    assert!(detail.contains("-32001") && !detail.contains("private-sentinel"));
     Ok(())
 }
 
@@ -1059,7 +1164,7 @@ async fn inspect_status_reports_env_waterfall_codex_and_signed_out() -> Result<(
         ..base_env()
     })
     .await;
-    assert!(missing_status.is_signed_out());
+    assert!(matches!(missing_status, AuthStatus::SignedOut));
 
     // Codex auth.json
     let codex_dir = dir.path().join("codex");

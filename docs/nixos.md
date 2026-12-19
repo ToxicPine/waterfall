@@ -57,14 +57,21 @@ with Ctrl+W leaves sharing active.
 
 ## Sign-in and desktop access
 
-The default profile checks for a launch token, a saved Waterfall sign-in,
-then an existing Codex sign-in. Codex manages its own token refresh.
-Waterfall rereads the access token when connecting and never writes the
-Codex credentials file. Named profiles use their own Waterfall sign-in.
+Codex is optional. The default profile checks for a launch token, a saved
+Waterfall sign-in, then an existing Codex ChatGPT sign-in. Waterfall can
+read Codex credentials without the CLI. If the file is missing or unreadable
+and Codex is installed, Waterfall also checks its app-server. Waterfall
+refreshes its own saved sign-in when connecting and leaves Codex credentials
+untouched. Named profiles use their own Waterfall sign-in.
 
-Choose **Sign In with ChatGPT** and then **Open Browser** or **Use a Device
-Code**. The browser returns to `http://localhost:1455/auth/callback`.
-For a remote desktop or VM, approve the device code in a trusted browser.
+If Waterfall cannot check the account, it stops sharing and retries the
+check every 15 seconds. Recovery never starts sharing automatically.
+If there is no usable login, choose **Sign In with ChatGPT** or run
+`waterfall --login`. Neither option requires Codex.
+
+**Open Browser** returns to `http://localhost:1455/auth/callback` after
+approval. For a remote desktop or VM, choose **Use a Device Code** and
+approve the code in a trusted browser.
 Keep the code private. Cancel closes the chooser. Esc stops pending sign-in.
 
 **Ready** means desktop capabilities were detected. Connecting can still

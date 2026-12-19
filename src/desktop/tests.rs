@@ -4,9 +4,8 @@ use crate::auth::{AccountSummary, AuthSource};
 #[test]
 fn controls_require_a_usable_sign_in() {
     let mut state = AppState::Checking;
-    state.account_changed(&AuthStatus::Unknown);
     assert!(!state.signed_in());
-    state.account_changed(&AuthStatus::SignedOut { reason: None });
+    state.account_changed(&AuthStatus::SignedOut);
     assert!(state.shows_login());
     assert!(!state.allows(Action::Toggle));
     let mut summary = AccountSummary {
@@ -102,7 +101,7 @@ fn late_lookups_cannot_override_a_profile_edit_or_exit() {
         },
         AppState::Exiting,
     ] {
-        assert!(!state.account_changed(&AuthStatus::SignedOut { reason: None }));
+        assert!(!state.account_changed(&AuthStatus::SignedOut));
         assert!(!state.shows_login());
         assert!(!state.allows(Action::Command));
         assert!(!state.allows(Action::Settings));
@@ -131,7 +130,7 @@ async fn a_session_owns_its_cleanup_and_ignores_stale_results() -> Result<()> {
     state.start(|| run(1))?;
     assert!(state.allows(Action::Stop));
     assert!(!state.allows(Action::SignOut));
-    assert!(!state.account_changed(&AuthStatus::Unknown));
+    assert!(!state.account_changed(&AuthStatus::SignedOut));
     assert!(state.start(|| unreachable!()).is_err());
     assert!(state.finish(1));
     assert!(state.allows(Action::SignOut));
@@ -164,6 +163,33 @@ fn relm_messages_redact_oauth_progress_and_restored_drafts() {
 }
 
 #[tokio::test]
+async fn unavailable_credentials_stop_sharing_but_allow_reinspection() -> Result<()> {
+    let mut state = AppState::Ready(state::Access::External);
+    state.start(|| run(7))?;
+    state.run_mut().unwrap().phase = SessionPhase::Live;
+    let status = AuthStatus::Unavailable(anyhow::anyhow!("provider timeout"));
+    assert!(state.account_changed(&status));
+    assert!(!state.signed_in());
+    assert!(!state.allows(Action::Toggle));
+    assert!(state.run().is_some());
+    assert!(state.finish(7));
+    assert!(state.shows_login());
+    assert!(!matches!(state, AppState::RequiresSignIn));
+    assert!(state.account_changed(&AuthStatus::SignedIn(AccountSummary {
+        source: AuthSource::CodexAppServer,
+        email: None,
+        plan: None,
+        account_id: None,
+        can_sign_out: false,
+        needs_refresh: false,
+        expired: false,
+    })));
+    assert!(state.allows(Action::Toggle));
+    assert!(state.run().is_none());
+    Ok(())
+}
+
+#[tokio::test]
 async fn losing_access_revokes_controls_before_cleanup_and_cannot_resurrect_a_session() -> Result<()>
 {
     let mut state = AppState::Ready(state::Access::External);
@@ -185,7 +211,7 @@ async fn losing_access_revokes_controls_before_cleanup_and_cannot_resurrect_a_se
     assert!(!state.finish(6));
     assert!(state.finish(7));
     assert!(matches!(state, AppState::RequiresSignIn));
-    assert!(!state.account_changed(&AuthStatus::Unknown));
+    assert!(!state.account_changed(&AuthStatus::SignedOut));
     assert!(state.start(|| unreachable!()).is_err());
     Ok(())
 }
@@ -205,7 +231,7 @@ async fn quitting_during_revocation_still_waits_for_cleanup() -> Result<()> {
 #[test]
 fn cancelling_reauthentication_does_not_reenable_rejected_credentials() {
     let mut state = AppState::SigningIn { recovering: true };
-    assert!(state.account_changed(&AuthStatus::SignedOut { reason: None }));
+    assert!(state.account_changed(&AuthStatus::SignedOut));
     assert!(matches!(state, AppState::RequiresSignIn));
     assert!(!state.allows(Action::Toggle));
 }

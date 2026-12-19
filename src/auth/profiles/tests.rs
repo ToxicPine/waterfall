@@ -1,5 +1,5 @@
 use super::*;
-use crate::auth::tests::base_env;
+use crate::auth::tests::{base_env, resolve_with};
 
 fn fixture(token: &str) -> StoredTokens {
     StoredTokens {
@@ -33,7 +33,10 @@ async fn named_accounts_never_fall_back_and_cli_selection_is_temporary() -> Resu
         ..base_env()
     };
     assert!(resolve_with(&env).await.is_err());
-    assert!(inspect_status_with(&env).await.is_signed_out());
+    assert!(matches!(
+        inspect_status_with(&env).await,
+        AuthStatus::SignedOut
+    ));
     slot.save_login(&fixture("work-secret"), false)?;
     let personal = work.edit_at(&path, AccountEdit::Add("Personal".into()))?;
     assert_eq!(Accounts::load_at(Some(&path), None, false)?, personal);
@@ -46,7 +49,10 @@ async fn named_accounts_never_fall_back_and_cli_selection_is_temporary() -> Resu
     assert_eq!(status.summary().unwrap().plan.as_deref(), Some("plus"));
     assert!(slot.sign_out()?);
     assert!(resolve_with(&env).await.is_err());
-    assert!(inspect_status_with(&env).await.is_signed_out());
+    assert!(matches!(
+        inspect_status_with(&env).await,
+        AuthStatus::SignedOut
+    ));
     env.environment = None;
     assert!(resolve_with(&env).await.is_err());
     env.profile = Accounts::load_at(Some(&path), Some("default"), false)?.current;

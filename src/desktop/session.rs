@@ -222,6 +222,8 @@ impl Desktop {
                     Some(self.serial),
                     &error,
                 );
+            } else if error.is::<auth::AccountUnavailable>() && self.state.signed_in() {
+                self.account.emit(Login::Unavailable(error));
             } else {
                 let stage = match failure {
                     Some(SessionFailure::DesktopInput | SessionFailure::DesktopPermission) => {

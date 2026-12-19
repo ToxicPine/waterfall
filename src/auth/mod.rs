@@ -171,25 +171,14 @@ impl AccountSummary {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum AuthStatus {
-    #[default]
-    Unknown,
-    SignedOut {
-        reason: Option<String>,
-    },
+#[derive(Debug)]
+pub(crate) enum AuthStatus {
+    SignedOut,
     SignedIn(AccountSummary),
+    Unavailable(anyhow::Error),
 }
 
 impl AuthStatus {
-    pub fn is_signed_in(&self) -> bool {
-        matches!(self, Self::SignedIn(_))
-    }
-
-    pub fn is_signed_out(&self) -> bool {
-        matches!(self, Self::SignedOut { .. })
-    }
-
     pub fn summary(&self) -> Option<&AccountSummary> {
         match self {
             Self::SignedIn(summary) => Some(summary),
@@ -687,7 +676,9 @@ impl OAuthConfig {
 
 #[derive(Deserialize)]
 struct AuthFile {
-    tokens: AuthTokens,
+    tokens: Option<AuthTokens>,
+    #[serde(rename = "OPENAI_API_KEY")]
+    api_key: Option<serde::de::IgnoredAny>,
 }
 
 #[derive(Deserialize)]
@@ -758,12 +749,18 @@ fn parse_auth_json_with_summary(
     source: AuthSource,
     now_secs: u64,
 ) -> Result<(Credentials, AccountSummary)> {
-    let AuthFile { tokens } = serde_json::from_str(contents).with_context(|| {
-        format!(
-            "Missing or invalid ChatGPT login in Codex auth.json ({})",
-            path.display()
+    // Serde's input excerpts may include credentials. Keep only the location.
+    let AuthFile { tokens, api_key } = serde_json::from_str(contents).map_err(|e| {
+        anyhow!(
+            "Invalid Codex auth.json at line {}, column {}",
+            e.line(),
+            e.column()
         )
     })?;
+    let Some(tokens) = tokens else {
+        ensure!(api_key.is_none(), SignInRequired);
+        bail!("Missing ChatGPT credentials in Codex auth.json");
+    };
     let access_token = tokens.access_token.trim();
     let account_id = tokens.account_id.trim();
     ensure!(
@@ -771,22 +768,23 @@ fn parse_auth_json_with_summary(
         "Incomplete Codex account in {}",
         path.display()
     );
-    let claims = extract_jwt_claims(tokens.id_token.as_deref().unwrap_or(""), access_token);
-    let expired = claims
-        .expires_at
-        .is_some_and(|exp| exp > 0 && now_secs >= exp);
-    let summary = AccountSummary {
-        source: source.clone(),
-        email: claims.email,
-        plan: claims.plan,
-        account_id: Some(account_id.to_owned()),
-        can_sign_out: false,
-        needs_refresh: false,
-        expired,
-    };
-    let creds = Credentials::new(access_token.to_owned(), Some(account_id.to_owned()), source)?;
-    Ok((creds, summary))
+    let creds = Credentials::new(access_token, Some(account_id.to_owned()), source)?;
+    Ok(external_account(
+        creds,
+        tokens.id_token.as_deref().unwrap_or_default(),
+        now_secs,
+    ))
 }
+
+/// A credential provider failed before it could establish the account state.
+#[derive(Debug)]
+pub(crate) struct AccountUnavailable;
+impl fmt::Display for AccountUnavailable {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Could not read the account")
+    }
+}
+impl std::error::Error for AccountUnavailable {}
 
 /// Explicit credential loss. Network, rate-limit and entitlement errors stay retryable.
 #[derive(Debug)]
@@ -827,60 +825,72 @@ impl Accounts {
         if self.bound.is_none() {
             return Ok(());
         }
-        let status = inspect_status_for(self).await;
-        ensure!(
-            status
-                .summary()
-                .is_some_and(|s| !s.expired && self.matches_identity(s)),
-            SignInRequired
-        );
-        Ok(())
-    }
-}
-
-/// Named profiles only use their own native OAuth credentials.
-/// The Default profile uses the original credential order.
-/// 1. `WATERFALL_ACCESS_TOKEN` (with optional `WATERFALL_ACCOUNT_ID`)
-/// 2. Waterfall's own stored OAuth tokens (`$XDG_STATE_HOME/waterfall/auth.json`), refreshing automatically when needed
-/// 3. `$CODEX_HOME/auth.json` or `~/.codex/auth.json`
-/// 4. `codex app-server --stdio` JSON-RPC (`initialize` -> `account/read`) fallback
-pub(crate) async fn resolve_for(accounts: &Accounts) -> Result<Credentials> {
-    let env = ResolveEnv::for_accounts(accounts);
-    let creds = match resolve_with(&env).await {
-        Ok(creds) => creds,
-        Err(error) if accounts.bound.is_some() && accounts.check_access().await.is_err() => {
-            return Err(error.context(SignInRequired));
+        match inspect_status_for(self).await {
+            AuthStatus::SignedIn(summary)
+                if !summary.expired && self.matches_identity(&summary) =>
+            {
+                Ok(())
+            }
+            AuthStatus::Unavailable(error) => Err(error),
+            _ => Err(SignInRequired.into()),
         }
-        Err(error) => return Err(error),
-    };
-    if let Some(expected) = &accounts.bound {
-        let claims = extract_jwt_claims("", creds.access_token());
-        let account_id = creds.account_id().or(claims.account_id.as_deref());
-        ensure!(
-            creds.source() == &expected.source
-                && account_id == expected.account_id.as_deref()
-                && !claims
-                    .expires_at
-                    .is_some_and(|exp| exp > 0 && env.now() >= exp),
-            SignInRequired
-        );
     }
-    Ok(creds)
 }
 
-/// Inspect current authentication status without triggering network token refresh.
-/// Suitable for displaying account status in Settings.
+pub(crate) async fn resolve_for(accounts: &Accounts) -> Result<Credentials> {
+    resolve_with(&ResolveEnv::for_accounts(accounts), accounts).await
+}
+
 pub(crate) async fn inspect_status_for(accounts: &Accounts) -> AuthStatus {
     let mut env = ResolveEnv::for_accounts(accounts);
     env.app_server_timeout = STATUS_APP_SERVER_TIMEOUT;
     inspect_status_with(&env).await
 }
 
-async fn resolve_with(env: &ResolveEnv) -> Result<Credentials> {
+async fn inspect_status_with(env: &ResolveEnv) -> AuthStatus {
+    match lookup(env, Lookup::Inspect).await {
+        Ok((_, summary)) => AuthStatus::SignedIn(summary),
+        Err(error) if error.is::<SignInRequired>() => AuthStatus::SignedOut,
+        Err(error) => AuthStatus::Unavailable(error),
+    }
+}
+
+async fn resolve_with(env: &ResolveEnv, accounts: &Accounts) -> Result<Credentials> {
+    let (creds, summary) = lookup(env, Lookup::Connect).await?;
+    ensure!(
+        !summary.expired && (accounts.bound.is_none() || accounts.matches_identity(&summary)),
+        SignInRequired
+    );
+    Ok(creds)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Lookup {
+    Inspect,
+    Connect,
+}
+
+fn external_account(creds: Credentials, id_token: &str, now: u64) -> (Credentials, AccountSummary) {
+    let claims = extract_jwt_claims(id_token, creds.access_token());
+    let summary = AccountSummary {
+        source: creds.source.clone(),
+        email: claims.email,
+        plan: claims.plan,
+        account_id: creds.account_id.clone().or(claims.account_id),
+        can_sign_out: false,
+        needs_refresh: false,
+        expired: claims.expires_at.is_some_and(|exp| exp > 0 && now >= exp),
+    };
+    (creds, summary)
+}
+
+// Inspection and connection must select the same identity. Only a connection
+// may refresh Waterfall's own tokens. Named profiles have no other providers.
+async fn lookup(env: &ResolveEnv, mode: Lookup) -> Result<(Credentials, AccountSummary)> {
     if env.profile.is_none()
-        && let Some(credentials) = &env.environment
+        && let Some(creds) = &env.environment
     {
-        return Ok(credentials.clone());
+        return Ok(external_account(creds.clone(), "", env.now()));
     }
 
     if let Some(path) = &env.local_auth_path {
@@ -888,10 +898,16 @@ async fn resolve_with(env: &ResolveEnv) -> Result<Credentials> {
             path,
             profile: env.profile.as_ref(),
         };
-        if let Some(mut stored) = slot.load()? {
-            if stored.needs_refresh_at(env.now()) {
+        if let Some(mut stored) = slot.load().context(AccountUnavailable)? {
+            if mode == Lookup::Connect
+                && !stored.refresh_token.is_empty()
+                && stored.needs_refresh_at(env.now())
+            {
                 let _guard = refresh_lock().lock().await;
-                stored = slot.load()?.context(SignInRequired)?;
+                stored = slot
+                    .load()
+                    .context(AccountUnavailable)?
+                    .context(SignInRequired)?;
                 if stored.needs_refresh_at(env.now()) {
                     ensure!(!stored.refresh_token.is_empty(), SignInRequired);
                     let refreshed = refresh_tokens(&env.oauth, &stored)
@@ -901,119 +917,52 @@ async fn resolve_with(env: &ResolveEnv) -> Result<Credentials> {
                     stored = refreshed;
                 }
             }
-            return Ok(Credentials::new(
-                stored.access_token,
-                stored.account_id,
-                AuthSource::LocalAuth(path.clone()),
-            )?);
+            let source = AuthSource::LocalAuth(path.clone());
+            let summary = stored.summary(source.clone(), env.now(), true);
+            let creds = Credentials::new(stored.access_token, stored.account_id, source)?;
+            return Ok((creds, summary));
         }
     }
-    if let Some(p) = &env.profile {
-        bail!(
-            "Account '{}' is signed out. Sign in to this profile in Settings → Account.",
-            p.name
-        );
-    }
+    ensure!(env.profile.is_none(), SignInRequired);
 
-    let primary_path = auth_json_path(env.codex_home.as_deref(), env.home.as_deref());
-    let file_err = match &primary_path {
-        Some(path) => match fs::read_to_string(path) {
-            Ok(contents) => {
-                return parse_auth_json(&contents, path, AuthSource::AuthFile(path.clone()));
-            }
-            Err(err) => format!("{}: {err}", path.display()),
-        },
-        None => "HOME and CODEX_HOME are unset".to_owned(),
-    };
-
-    if let Some(codex) = &env.codex_bin {
-        match resolve_via_app_server(codex, primary_path.as_deref(), env.app_server_timeout).await {
-            Ok(creds) => return Ok(creds),
-            Err(app_err) => {
-                bail!(
-                    "Cannot load credentials ({file_err}; codex app-server fallback failed: {app_err:#}). Click Sign in, run `waterfall --login` or `codex login`, or set {ENV_ACCESS_TOKEN}."
-                );
-            }
+    lookup_codex(env).await.map_err(|error| {
+        if error.is::<SignInRequired>() {
+            error
+        } else {
+            error.context(AccountUnavailable)
         }
-    }
-
-    bail!(
-        "Cannot open Codex auth.json ({file_err}) and `codex` was not found on PATH. Click Sign in, run `waterfall --login` or `codex login`, or set {ENV_ACCESS_TOKEN}."
-    )
+    })
 }
 
-async fn inspect_status_with(env: &ResolveEnv) -> AuthStatus {
-    let now = env.now();
-
-    if env.profile.is_none()
-        && let Some(credentials) = &env.environment
-    {
-        let claims = extract_jwt_claims("", credentials.access_token());
-        let account_id = credentials.account_id.clone().or(claims.account_id);
-        let expired = claims.expires_at.is_some_and(|exp| exp > 0 && now >= exp);
-        return AuthStatus::SignedIn(AccountSummary {
-            source: AuthSource::Env,
-            email: claims.email,
-            plan: claims.plan,
-            account_id,
-            can_sign_out: false,
-            needs_refresh: false,
-            expired,
-        });
-    }
-
-    if let Some(path) = &env.local_auth_path {
-        let slot = TokenSlot {
+async fn lookup_codex(env: &ResolveEnv) -> Result<(Credentials, AccountSummary)> {
+    let path = auth_json_path(env.codex_home.as_deref(), env.home.as_deref());
+    let file = path.as_ref().map(|path| {
+        let contents = fs::read_to_string(path).context("Reading Codex auth.json")?;
+        parse_auth_json_with_summary(
+            &contents,
             path,
-            profile: env.profile.as_ref(),
-        };
-        match slot.load() {
-            Ok(Some(stored)) => {
-                return AuthStatus::SignedIn(stored.summary(
-                    AuthSource::LocalAuth(path.clone()),
-                    now,
-                    true,
-                ));
-            }
-            Ok(None) => (),
-            Err(err) => {
-                return AuthStatus::SignedOut {
-                    reason: Some(err.to_string()),
-                };
-            }
+            AuthSource::AuthFile(path.clone()),
+            env.now(),
+        )
+    });
+    let file_error = match file {
+        Some(Ok(account)) => return Ok(account),
+        Some(Err(error))
+            if crate::failure::io_kind(&error) != Some(std::io::ErrorKind::NotFound) =>
+        {
+            Some(error)
         }
-    }
-    if env.profile.is_some() {
-        return AuthStatus::SignedOut { reason: None };
-    }
+        _ => None,
+    };
 
-    let primary_path = auth_json_path(env.codex_home.as_deref(), env.home.as_deref());
-    if let Some(path) = &primary_path
-        && let Ok(contents) = fs::read_to_string(path)
-        && let Ok((_, summary)) =
-            parse_auth_json_with_summary(&contents, path, AuthSource::AuthFile(path.clone()), now)
-    {
-        return AuthStatus::SignedIn(summary);
+    let Some(codex) = &env.codex_bin else {
+        return Err(file_error.unwrap_or_else(|| SignInRequired.into()));
+    };
+    match resolve_via_app_server(codex, path.as_deref(), env.app_server_timeout).await {
+        Ok(creds) => Ok(external_account(creds, "", env.now())),
+        Err(error) if error.is::<SignInRequired>() => Err(file_error.unwrap_or(error)),
+        Err(error) => Err(error.context("Checking the optional Codex sign-in")),
     }
-
-    if let Some(codex) = &env.codex_bin
-        && let Ok(creds) =
-            resolve_via_app_server(codex, primary_path.as_deref(), env.app_server_timeout).await
-    {
-        let claims = extract_jwt_claims("", creds.access_token());
-        let expired = claims.expires_at.is_some_and(|exp| exp > 0 && now >= exp);
-        return AuthStatus::SignedIn(AccountSummary {
-            source: creds.source().clone(),
-            email: claims.email,
-            plan: claims.plan,
-            account_id: creds.account_id().map(str::to_owned).or(claims.account_id),
-            can_sign_out: false,
-            needs_refresh: false,
-            expired,
-        });
-    }
-
-    AuthStatus::SignedOut { reason: None }
 }
 
 struct Pkce {
@@ -1812,11 +1761,11 @@ async fn read_rpc_response(
             continue;
         }
         if let Some(err) = message.get("error").filter(|v| !v.is_null()) {
-            let detail = err
-                .get("message")
-                .and_then(Value::as_str)
-                .unwrap_or("unknown JSON-RPC error");
-            bail!("codex app-server error: {detail}");
+            // A provider's free-form message may contain credentials.
+            if let Some(code) = err.get("code").and_then(Value::as_i64) {
+                bail!("Codex account request failed (RPC code {code})");
+            }
+            bail!("Codex account request failed");
         }
         return message
             .get("result")
@@ -1883,7 +1832,7 @@ fn extract_app_server_credentials(
 
     if let Some(codex_home) = server_codex_home {
         let candidate = codex_home.join("auth.json");
-        if (primary_path != Some(candidate.as_path()) || candidate.is_file())
+        if primary_path != Some(candidate.as_path())
             && let Ok(contents) = fs::read_to_string(&candidate)
         {
             return parse_auth_json(&contents, &candidate, AuthSource::CodexAppServer);
@@ -1891,12 +1840,13 @@ fn extract_app_server_credentials(
     }
 
     match result.get("account") {
-        None | Some(Value::Null) => bail!("no signed-in Codex account"),
+        None => bail!("Missing account in Codex response"),
+        Some(Value::Null) => Err(SignInRequired.into()),
         Some(account) => match account.get("type").and_then(Value::as_str) {
             Some("chatgpt") => bail!(
                 "ChatGPT account is signed in via Codex, but no bearer token or auth.json was exposed"
             ),
-            Some(kind) => bail!("Codex account type '{kind}' is not a ChatGPT login"),
+            Some(_) => Err(SignInRequired.into()),
             None => bail!("codex app-server did not return usable credentials"),
         },
     }

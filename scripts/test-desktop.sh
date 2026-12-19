@@ -28,14 +28,14 @@ fi
 }
 id=io.github.ToxicPine.Waterfall
 binary=$WATERFALL_TEST_BINARY
+enabled() {
+    gdbus call --session --dest "$id" --object-path "/${id//.//}" \
+        --method org.gtk.Actions.Describe "$1" | grep -q '((true,'
+}
 if [[ ${2-} == --no-input ]]; then
     WATERFALL_ACCESS_TOKEN=offline-test "$binary" --trace /dev/null/invalid 2>"$HOME/blocked.log" &
     pid=$!
     trap 'kill "$pid" 2>/dev/null || true' EXIT
-    enabled() {
-        gdbus call --session --dest "$id" --object-path "/${id//.//}" \
-            --method org.gtk.Actions.Describe "$1" | grep -q '((true,'
-    }
     gdbus wait --session --timeout 6 "$id"
     for attempt in {1..60}; do
         enabled settings && break
@@ -112,13 +112,29 @@ sleep .25
 ! xdotool search --onlyvisible --name '^(Waterfall Command|Preferences)$' || exit 1
 quit
 
+# An unreadable provider is distinct from a lost login. Repair it without
+# restarting, then wait for the read-only account check to re-enable controls.
 mkdir -p "$HOME/.codex"
-printf '%s\n' '{"tokens":{"access_token":"offline-test","account_id":"fake"}}' >"$HOME/.codex/auth.json"
+printf '%s\n' '{broken' >"$HOME/.codex/auth.json"
 chmod 600 "$HOME/.codex/auth.json"
 "$binary" --trace /dev/null/invalid 2>"$HOME/log" &
 pid=$!
 pill=$(wait_window Waterfall)
-sleep .6
+for attempt in {1..50}; do
+    grep -q 'Could not read your account' "$HOME/notifications" && break
+    sleep .1
+done
+grep -q 'Could not read your account' "$HOME/notifications"
+! grep -q 'Your sign-in is no longer valid' "$HOME/notifications" || exit 1
+! enabled toggle || exit 1
+printf '%s\n' '{"tokens":{"access_token":"offline-test","account_id":"fake"}}' >"$HOME/.codex/auth.json"
+for attempt in {1..100}; do
+    enabled toggle && break
+    sleep .2
+done
+enabled toggle
+! grep -q '"message":"starting"' "$HOME/log" || exit 1
+sleep .3
 [[ $(pill_width "$pill") == "$width_signed_out" ]]
 [[ $(height "$pill") == "$height_signed_out" ]]
 drag_pill 120 # status label

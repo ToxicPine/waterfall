@@ -250,6 +250,7 @@ pub(crate) async fn collect(accounts: &auth::Accounts) -> ProbeReport {
         let path = executable(tool);
         let (value, severity) = match path {
             Some(path) => (path.display().to_string(), ProbeSeverity::Ok),
+            None if *tool == "codex" => ("not installed (optional)".into(), ProbeSeverity::Info),
             None => ("(missing)".into(), missing_tool_severity(compositor, tool)),
         };
         tool_checks.push(ProbeCheck::new(*tool, value, severity));
@@ -317,28 +318,25 @@ pub(crate) async fn collect(accounts: &auth::Accounts) -> ProbeReport {
             resolved_creds = Some(creds);
         }
         Err(e) => {
-            let hint = if let Some(profile) = accounts.current.as_ref() {
-                format!(
-                    "Sign in to '{}' under Settings → Account or use waterfall --login --account NAME.",
-                    profile.name
-                )
+            let (reason, hint) = if e.is::<auth::SignInRequired>() {
+                let hint = if accounts.current.is_some() {
+                    "Sign in with ChatGPT in Waterfall or run waterfall --login --account NAME."
+                } else {
+                    "Sign in with ChatGPT in Waterfall or run waterfall --login."
+                };
+                ("Sign-in required".to_owned(), hint)
             } else {
-                format!(
-                    "Click Sign in, run `waterfall --login` or `codex login`, or set {}.",
-                    auth::ENV_ACCESS_TOKEN
+                (
+                    format!("{e:#}"),
+                    "Check access to your account and try again.",
                 )
             };
-            let msg = format!("{e:#}");
-            let reason = msg
-                .strip_suffix(&format!(" {hint}"))
-                .unwrap_or(&msg)
-                .trim_end_matches('.');
+            account_checks.push(ProbeCheck::new("auth", reason, ProbeSeverity::Error));
             account_checks.push(ProbeCheck::new(
-                "auth",
-                format!("missing ({reason})"),
-                ProbeSeverity::Error,
+                "hint",
+                hint.to_owned(),
+                ProbeSeverity::Info,
             ));
-            account_checks.push(ProbeCheck::new("hint", hint, ProbeSeverity::Info));
         }
     }
     sections.push(ProbeSection {

@@ -708,3 +708,6 @@ msgstr "Aktivierungsworterkennung nicht verfügbar"
 
 msgid "Wake listener stopped"
 msgstr "Erkennung des Aktivierungsworts beendet"
+
+msgid "Waterfall will check again automatically. You can also sign in with ChatGPT."
+msgstr "Waterfall prüft den Zugriff automatisch erneut. Sie können sich auch mit ChatGPT anmelden."

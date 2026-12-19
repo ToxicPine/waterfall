@@ -397,6 +397,23 @@ impl Desktop {
         sender: &ComponentSender<Self>,
     ) -> Result<()> {
         let was_signed_in = self.state.signed_in();
+        if let AuthStatus::Unavailable(error) = &status {
+            crate::failure::report("checking account", Some(self.serial), error);
+            if self.state.account_changed(&status) {
+                self.auto_connect = false;
+                if was_signed_in {
+                    self.clear_account(sender);
+                }
+                self.app.withdraw_notification("failure");
+                self.post(
+                    "account",
+                    tr("Could not read your account"),
+                    Some(tr("Waterfall will check again automatically. You can also sign in with ChatGPT.")),
+                    "app.show",
+                );
+            }
+            return Ok(());
+        }
         if was_signed_in
             && self.state.run().is_some()
             && status
@@ -418,18 +435,12 @@ impl Desktop {
         }
         if self.state.signed_in() && !was_signed_in {
             self.app.withdraw_notification("account");
-        } else if !self.state.signed_in() {
-            if was_signed_in || status.summary().is_some_and(|s| s.expired) {
-                self.sign_in_notice();
-            } else if let AuthStatus::SignedOut {
-                reason: Some(reason),
-            } = &status
-            {
-                self.fail(
-                    tr("Could not read your account"),
-                    anyhow::anyhow!(reason.clone()),
-                );
-            }
+        } else if !self.state.signed_in()
+            && (was_signed_in || status.summary().is_some_and(|s| s.expired))
+        {
+            self.sign_in_notice();
+        } else if matches!(status, AuthStatus::SignedOut) {
+            self.app.withdraw_notification("account");
         }
         let usable = status.summary().filter(|s| !s.expired);
         if was_signed_in && usable.is_none_or(|s| !self.opts.accounts.matches_identity(s)) {
@@ -495,8 +506,7 @@ impl Desktop {
             AccountEvent::SignInFailed(error)
                 if matches!(self.state, AppState::SigningIn { .. }) =>
             {
-                self.state
-                    .account_changed(&AuthStatus::SignedOut { reason: None });
+                self.state.account_changed(&AuthStatus::SignedOut);
                 self.fail(tr("Sign-in failed"), error);
             }
             AccountEvent::Failed(stage, error) => self.fail(stage, error),

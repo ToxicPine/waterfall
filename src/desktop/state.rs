@@ -14,6 +14,7 @@ pub(super) enum Access {
 pub(super) enum AfterStop {
     Ready(Access),
     SignIn,
+    Recheck,
     Quit,
 }
 
@@ -88,6 +89,15 @@ impl AppState {
     }
 
     pub fn account_changed(&mut self, status: &AuthStatus) -> bool {
+        if let Self::Active {
+            after: after @ AfterStop::Ready(_),
+            ..
+        } = self
+            && matches!(status, AuthStatus::Unavailable(_))
+        {
+            *after = AfterStop::Recheck;
+            return true;
+        }
         if !matches!(
             self,
             Self::Checking
@@ -205,6 +215,7 @@ impl AppState {
             AfterStop::Ready(access) => Self::Ready(access),
             AfterStop::Quit => Self::Exiting,
             AfterStop::SignIn => Self::RequiresSignIn,
+            AfterStop::Recheck => Self::SignedOut,
         };
         true
     }

@@ -101,6 +101,8 @@ pub(crate) fn report(stage: &'static str, session: Option<u64>, error: &anyhow::
         "desktop_control"
     } else if error.is::<crate::wake::model::MissingAssets>() {
         "wake_assets"
+    } else if error.is::<crate::auth::AccountUnavailable>() {
+        "account_unavailable"
     } else if error.is::<crate::auth::SignInRequired>() {
         "authentication"
     } else if error.is::<crate::protocol::OfferRejected>() {
