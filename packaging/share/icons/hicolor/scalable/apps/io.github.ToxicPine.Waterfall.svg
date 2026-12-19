@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="Waterfall">
+  <defs>
+    <linearGradient id="water" gradientUnits="userSpaceOnUse" x1="0" y1="16" x2="0" y2="112">
+      <stop offset="0" stop-color="#56c6fb"/>
+      <stop offset=".34" stop-color="#249af0"/>
+      <stop offset=".72" stop-color="#156bd9"/>
+      <stop offset="1" stop-color="#349af4"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Four-pixel front edges -->
+  <g fill="#1354a9">
+    <path d="M6 88v4C58 92 20 40 52 20v-4C0 16 32 70 6 88Z"/>
+    <path d="M34 100v4C87 104 49 40 80 20v-4C28 16 60 82 34 100Z"/>
+    <path d="M62 112v4C90 116 94 98 94 76
+             C94 72 95 71 100 70C106 69 111 64 112 54v-4L92 58L94 54
+             C94 44 98 38 108 38Q122 38 122 20v-4h-14C56 16 88 94 62 112Z"/>
+  </g>
+
+  <g fill="url(#water)">
+    <path d="M6 88C32 70 0 16 52 16C20 36 58 88 6 88Z"/>
+    <path d="M34 100C60 82 28 16 80 16C49 36 87 100 34 100Z"/>
+    <path d="M62 112C88 94 56 16 108 16h14Q122 34 108 34
+             C98 34 94 40 94 50C94 54 105 52 112 50
+             C111 60 106 65 100 66C95 67 94 68 94 72C94 94 90 112 62 112Z"/>
+  </g>
+</svg>

@@ -1,0 +1,113 @@
+# Waterfall on NixOS
+
+Use a GitHub SSH key with access to the private repository. Add this input
+to your flake and include `waterfall` in the arguments to `outputs`.
+
+```nix
+inputs.waterfall.url = "git+ssh://git@github.com/ToxicPine/waterfall.git?ref=main";
+```
+
+Include the module in your host’s `nixosSystem` modules list.
+
+```nix
+modules = [
+  waterfall.nixosModules.default
+  {
+    programs.waterfall = {
+      enable = true;
+      settings = {
+        command_corner = "bottom-right";
+        command_shortcut = "super-shift-k";
+        mic = false;
+      };
+      gnomeExtension = {
+        enable = true;
+        enableByDefault = true;
+      };
+    };
+  }
+];
+```
+
+The module installs Waterfall for all users. Each user signs in separately.
+Keep credentials and private instructions out of Nix. Other local users can
+read the Nix store.
+
+## GNOME Shell
+
+Both extension options default to false. The extension provides global
+shortcuts, command window placement and click-through ink. After installing,
+log out and back in. `enableByDefault` supplies an unlocked dconf default.
+If you already manage enabled extensions, add `waterfall@toxicpine.github.io`
+to your list or enable Waterfall in Extensions. Check for a per-user copy
+shadowing the system version with
+`gnome-extensions info waterfall@toxicpine.github.io`.
+
+| Action | In Waterfall | GNOME shortcut |
+| --- | --- | --- |
+| Connect or stop | Ctrl+Shift+Space | Super+Shift+G |
+| Force Stop | Esc twice | Super+Shift+X |
+| Mute or unmute | Ctrl+M | Super+Shift+M |
+| Type a command | Ctrl+L | Super+Shift+K by default |
+| Preferences | Ctrl+, | Super+Shift+, |
+| Show controls | Ctrl+H | Super+Shift+F |
+
+Enter submits a command. Shift+Enter inserts a newline. Hiding controls
+with Ctrl+W leaves sharing active.
+
+## Sign-in and desktop access
+
+The default profile checks for a launch token, a saved Waterfall sign-in,
+then an existing Codex sign-in. Codex manages its own token refresh.
+Waterfall rereads the access token when connecting and never writes the
+Codex credentials file. Named profiles use their own Waterfall sign-in.
+
+Choose **Sign In with ChatGPT** and then **Open Browser** or **Use a Device
+Code**. The browser returns to `http://localhost:1455/auth/callback`.
+For a remote desktop or VM, approve the device code in a trusted browser.
+Keep the code private. Cancel closes the chooser. Esc stops pending sign-in.
+
+**Ready** means desktop capabilities were detected. Connecting can still
+prompt for approval. GNOME Wayland requires the ScreenCast and RemoteDesktop
+portals with pointer and keyboard access. X11 requires XTEST. **No Access**
+blocks shortcuts, wake words and external starts. Restore access and retry
+from the pill.
+
+**Preferences → Activity → Run Diagnostics** or `waterfall --probe` checks
+services and account access without sharing the screen. A successful check
+does not guarantee the service will accept a session. HTTP 403 alone does
+not invalidate your sign-in.
+
+## Configuration
+
+The module validates nonempty `settings` with `waterfall --check-config` and
+installs them in `/etc/xdg/waterfall/config.toml`. Waterfall reads the first
+matching file in `XDG_CONFIG_DIRS`. Personal preferences in
+`$XDG_CONFIG_HOME/waterfall/config.toml` override individual defaults.
+An explicit `--config FILE` bypasses both locations. Check a personal file
+offline with `waterfall --check-config ~/.config/waterfall/config.toml`.
+
+Restart Waterfall after changing configuration files or launch variables.
+Reconnecting checks live devices and saved accounts again. Only the desktop
+preferences can grant [external access](control.md).
+
+## Optional wake detection
+
+Supply a compatible streaming Zipformer2 model and matching SentencePiece
+Unigram tokenizer. Waterfall never downloads or searches for models.
+
+```nix
+environment.sessionVariables = {
+  WATERFALL_WAKE_ENCODER = "/path/to/encoder.onnx";
+  WATERFALL_WAKE_DECODER = "/path/to/decoder.onnx";
+  WATERFALL_WAKE_JOINER = "/path/to/joiner.onnx";
+  WATERFALL_WAKE_TOKENIZER = "/path/to/tokenizer.model";
+};
+```
+
+The spotter expects 16 kHz mono audio, 45 frames of 80 mel features per
+encoder call, a 32-frame step and a two-token decoder context. Log out and
+back in, then enable **Preferences → Audio → Wake Words → Listen Locally**
+or set `programs.waterfall.settings.wake_word.enabled = true;`. Paths alone
+never start the microphone. Run Diagnostics identifies missing assets.
+Manual controls remain available if the model fails to load.

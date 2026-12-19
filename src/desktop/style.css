@@ -1,0 +1,22 @@
+/* The undecorated windows are the surfaces. No nested cards or frames. */
+window.waterfall {
+  border-radius: 24px;
+}
+.pill-row {
+  padding: 4px;
+}
+.login-action {
+  padding: 0 10px;
+  min-height: 34px;
+}
+.waterfall levelbar trough, .waterfall levelbar block {
+  min-height: 3px;
+  padding: 0;
+}
+window.command {
+  border-radius: 14px;
+  background: @view_bg_color;
+}
+.command textview, .command textview text {
+  background: transparent;
+}

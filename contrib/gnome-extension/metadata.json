@@ -1,0 +1,8 @@
+{
+  "uuid": "waterfall@toxicpine.github.io",
+  "name": "Waterfall Click-Through Overlay",
+  "description": "Click-through ink, floating controls, command positioning and keyboard shortcuts for Waterfall.",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
+  "version": 2,
+  "url": "https://github.com/ToxicPine/waterfall"
+}

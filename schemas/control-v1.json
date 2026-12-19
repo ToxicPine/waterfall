@@ -1,0 +1,992 @@
+{
+  "notification": {
+    "$defs": {
+      "ForceStop": {
+        "properties": {
+          "event_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "timestamp_ms": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "event_id",
+          "timestamp_ms"
+        ],
+        "type": "object"
+      },
+      "Phase": {
+        "enum": [
+          "idle",
+          "blocked",
+          "connecting",
+          "live",
+          "stopping"
+        ],
+        "type": "string"
+      },
+      "Reason": {
+        "enum": [
+          "local_takeover",
+          "controller_lost",
+          "permission_withdrawn",
+          "force_stop"
+        ],
+        "type": "string"
+      },
+      "Revocation": {
+        "properties": {
+          "event_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lease_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/$defs/Reason"
+          }
+        },
+        "required": [
+          "lease_id",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "SessionFailure": {
+        "description": "Safe terminal categories. No backend messages or account details cross the bus.",
+        "enum": [
+          "desktop_permission",
+          "desktop_input",
+          "task_revision",
+          "protocol",
+          "service",
+          "media",
+          "other"
+        ],
+        "type": "string"
+      },
+      "Task": {
+        "properties": {
+          "hidden": {
+            "type": "boolean"
+          },
+          "phase": {
+            "$ref": "#/$defs/TaskPhase"
+          },
+          "submission_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "task_id": {
+            "format": "uint64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "task_id",
+          "phase",
+          "hidden"
+        ],
+        "type": "object"
+      },
+      "TaskPhase": {
+        "enum": [
+          "queued",
+          "active",
+          "completed",
+          "stopped",
+          "removed"
+        ],
+        "type": "string"
+      },
+      "Version": {
+        "enum": [
+          "2.0"
+        ],
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "oneOf": [
+      {
+        "properties": {
+          "method": {
+            "const": "control.revoked",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/$defs/Revocation"
+          }
+        },
+        "required": [
+          "method",
+          "params"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "control.force_stopped",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/$defs/ForceStop"
+          }
+        },
+        "required": [
+          "method",
+          "params"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "session.changed",
+            "type": "string"
+          },
+          "params": {
+            "properties": {
+              "failure": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SessionFailure"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "muted": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "phase": {
+                "$ref": "#/$defs/Phase"
+              },
+              "session_id": {
+                "format": "uuid",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "phase"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "params"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "input.accepted",
+            "type": "string"
+          },
+          "params": {
+            "properties": {
+              "submission_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "submission_id"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "params"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "task.changed",
+            "type": "string"
+          },
+          "params": {
+            "properties": {
+              "revision": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "session_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "task": {
+                "$ref": "#/$defs/Task"
+              }
+            },
+            "required": [
+              "session_id",
+              "revision",
+              "task"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "params"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "command.result",
+            "type": "string"
+          },
+          "params": {
+            "properties": {
+              "command_id": {
+                "type": "string"
+              },
+              "succeeded": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "command_id",
+              "succeeded"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "params"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "session.reply",
+            "type": "string"
+          },
+          "params": {
+            "properties": {
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "params"
+        ],
+        "type": "object"
+      }
+    ],
+    "properties": {
+      "jsonrpc": {
+        "$ref": "#/$defs/Version"
+      }
+    },
+    "required": [
+      "jsonrpc"
+    ],
+    "title": "Notification",
+    "type": "object"
+  },
+  "request": {
+    "$defs": {
+      "Lease": {
+        "additionalProperties": false,
+        "properties": {
+          "lease_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lease_id"
+        ],
+        "type": "object"
+      },
+      "Mute": {
+        "additionalProperties": false,
+        "properties": {
+          "lease_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "muted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "lease_id",
+          "muted"
+        ],
+        "type": "object"
+      },
+      "RequestId": {
+        "anyOf": [
+          {
+            "format": "int64",
+            "type": "integer"
+          },
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "Text": {
+        "additionalProperties": false,
+        "properties": {
+          "lease_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "lease_id",
+          "text"
+        ],
+        "type": "object"
+      },
+      "Version": {
+        "enum": [
+          "2.0"
+        ],
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "oneOf": [
+      {
+        "properties": {
+          "method": {
+            "const": "capabilities",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "state.get",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "events.subscribe",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "screen.snapshot",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "control.acquire",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "control.status",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/$defs/Lease"
+          }
+        },
+        "required": [
+          "method",
+          "params"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "session.start",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/$defs/Lease"
+          }
+        },
+        "required": [
+          "method",
+          "params"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "session.stop",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/$defs/Lease"
+          }
+        },
+        "required": [
+          "method",
+          "params"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "session.submit",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/$defs/Text"
+          }
+        },
+        "required": [
+          "method",
+          "params"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "session.context",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/$defs/Text"
+          }
+        },
+        "required": [
+          "method",
+          "params"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "session.mute",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/$defs/Mute"
+          }
+        },
+        "required": [
+          "method",
+          "params"
+        ],
+        "type": "object"
+      }
+    ],
+    "properties": {
+      "id": {
+        "$ref": "#/$defs/RequestId"
+      },
+      "jsonrpc": {
+        "$ref": "#/$defs/Version"
+      }
+    },
+    "required": [
+      "jsonrpc",
+      "id"
+    ],
+    "title": "Request",
+    "type": "object",
+    "unevaluatedProperties": false
+  },
+  "response": {
+    "$defs": {
+      "ErrorData": {
+        "properties": {
+          "reason": {
+            "$ref": "#/$defs/Failure"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
+      "Failure": {
+        "anyOf": [
+          {
+            "enum": [
+              "parse_error",
+              "invalid_request",
+              "invalid_params",
+              "method_not_found",
+              "permission_denied",
+              "busy",
+              "invalid_lease",
+              "not_ready",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          {
+            "$ref": "#/$defs/Reason"
+          }
+        ]
+      },
+      "ForceStop": {
+        "properties": {
+          "event_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "timestamp_ms": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "event_id",
+          "timestamp_ms"
+        ],
+        "type": "object"
+      },
+      "Phase": {
+        "enum": [
+          "idle",
+          "blocked",
+          "connecting",
+          "live",
+          "stopping"
+        ],
+        "type": "string"
+      },
+      "Reason": {
+        "enum": [
+          "local_takeover",
+          "controller_lost",
+          "permission_withdrawn",
+          "force_stop"
+        ],
+        "type": "string"
+      },
+      "Reply": {
+        "oneOf": [
+          {
+            "properties": {
+              "control": {
+                "type": "boolean"
+              },
+              "kind": {
+                "const": "capabilities",
+                "type": "string"
+              },
+              "observation": {
+                "type": "boolean"
+              },
+              "screenshots": {
+                "type": "boolean"
+              },
+              "task_operations": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "version": {
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "version",
+              "observation",
+              "screenshots",
+              "control",
+              "task_operations"
+            ],
+            "type": "object"
+          },
+          {
+            "$ref": "#/$defs/State",
+            "properties": {
+              "kind": {
+                "const": "state",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "lease",
+                "type": "string"
+              },
+              "last_force_stop": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ForceStop"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "lease_id": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "lease_id"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "status",
+                "type": "string"
+              },
+              "last_force_stop": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ForceStop"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "revoked": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Revocation"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "receipt",
+                "type": "string"
+              },
+              "submission_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "submission_id"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "jpeg_base64": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "snapshot",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "jpeg_base64"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "ok",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "RequestId": {
+        "anyOf": [
+          {
+            "format": "int64",
+            "type": "integer"
+          },
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "Revocation": {
+        "properties": {
+          "event_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lease_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/$defs/Reason"
+          }
+        },
+        "required": [
+          "lease_id",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "RpcError": {
+        "properties": {
+          "code": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/$defs/ErrorData"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "type": "object"
+      },
+      "State": {
+        "properties": {
+          "last_force_stop": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ForceStop"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "muted": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "phase": {
+            "$ref": "#/$defs/Phase"
+          },
+          "revision": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "session_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/$defs/Task"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "phase",
+          "tasks"
+        ],
+        "type": "object"
+      },
+      "Task": {
+        "properties": {
+          "hidden": {
+            "type": "boolean"
+          },
+          "phase": {
+            "$ref": "#/$defs/TaskPhase"
+          },
+          "submission_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "task_id": {
+            "format": "uint64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "task_id",
+          "phase",
+          "hidden"
+        ],
+        "type": "object"
+      },
+      "TaskPhase": {
+        "enum": [
+          "queued",
+          "active",
+          "completed",
+          "stopped",
+          "removed"
+        ],
+        "type": "string"
+      },
+      "Version": {
+        "enum": [
+          "2.0"
+        ],
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/RequestId"
+          },
+          "jsonrpc": {
+            "$ref": "#/$defs/Version"
+          },
+          "result": {
+            "$ref": "#/$defs/Reply"
+          }
+        },
+        "required": [
+          "jsonrpc",
+          "id",
+          "result"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "error": {
+            "$ref": "#/$defs/RpcError"
+          },
+          "id": {
+            "$ref": "#/$defs/RequestId"
+          },
+          "jsonrpc": {
+            "$ref": "#/$defs/Version"
+          }
+        },
+        "required": [
+          "jsonrpc",
+          "id",
+          "error"
+        ],
+        "type": "object"
+      }
+    ],
+    "title": "Response"
+  }
+}

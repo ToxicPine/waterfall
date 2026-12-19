@@ -1,0 +1,16 @@
+.direnv/
+.worktrees/
+.venv/
+result
+result-*
+
+/target/
+*.jsonl
+.envrc.local
+.envrc.override
+/po/waterfall.pot
+
+# Local credentials and launch overrides
+.env
+.env.*
+auth.json

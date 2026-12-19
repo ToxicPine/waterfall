@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Waterfall
+GenericName=Skydive Desktop Client
+GenericName[de]=Desktop-Anwendung für Skydive
+Comment=Native Linux WebRTC client and click-through ink overlay for Skydive
+Comment[de]=Linux-Client für Skydive mit WebRTC und Zeichenebene
+Exec=waterfall
+Icon=io.github.ToxicPine.Waterfall
+Terminal=false
+Categories=Utility;
+Keywords=skydive;webrtc;overlay;screen;assistant;
+StartupNotify=true
+Keywords[de]=Skydive;WebRTC;Einblendung;Bildschirm;Assistent;
+X-GNOME-UsesNotifications=true

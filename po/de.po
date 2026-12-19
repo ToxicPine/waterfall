@@ -1,0 +1,710 @@
+# German translation of Waterfall.
+msgid ""
+msgstr ""
+"Project-Id-Version: waterfall 0.13.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-19 02:27+0000\n"
+"PO-Revision-Date: 2026-12-18 00:00+0000\n"
+"Last-Translator: Waterfall contributors\n"
+"Language-Team: German\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Waterfall sign-in"
+msgstr "Waterfall-Anmeldung"
+
+msgid "Environment token"
+msgstr "Zugriffstoken aus der Umgebung"
+
+msgid "Managed by Codex"
+msgstr "Von Codex verwaltet"
+
+msgid "Checking Account…"
+msgstr "Konto wird geprüft…"
+
+msgid "Sign In with ChatGPT"
+msgstr "Mit ChatGPT anmelden"
+
+msgid "Sign In Again"
+msgstr "Erneut anmelden"
+
+msgid "Stopping…"
+msgstr "Wird beendet…"
+
+msgid "Try Signing In Again"
+msgstr "Anmeldung wiederholen"
+
+msgid "Open Browser"
+msgstr "Browser öffnen"
+
+msgid "Signing In…"
+msgstr "Anmeldung läuft…"
+
+msgid "Enter this code at auth.openai.com/codex/device. Press Esc to cancel."
+msgstr "Diesen Code unter auth.openai.com/codex/device eingeben. Mit Esc abbrechen."
+
+msgid "Continue in your browser. Press Esc to cancel."
+msgstr "Im Browser fortfahren. Mit Esc abbrechen."
+
+msgid "Drag to Move"
+msgstr "Zum Verschieben ziehen"
+
+msgid "Hide Controls (Ctrl+W)"
+msgstr "Steuerung ausblenden (Strg+W)"
+
+msgid "Hide Controls"
+msgstr "Steuerung ausblenden"
+
+msgid "Could not open the browser"
+msgstr "Browser konnte nicht geöffnet werden"
+
+msgid "Sign-out failed"
+msgstr "Abmeldung fehlgeschlagen"
+
+#, rust-format
+msgid "Code {user_code}"
+msgstr "Code {user_code}"
+
+msgid "Sign in on this computer or use a code on another device."
+msgstr "Auf diesem Rechner anmelden oder einen Code auf einem anderen Gerät verwenden."
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Use a Device Code"
+msgstr "Gerätecode"
+
+msgid "Waterfall Command"
+msgstr "Waterfall-Befehl"
+
+msgid "Enable the microphone in Preferences and reconnect"
+msgstr "Mikrofon in den Einstellungen aktivieren und erneut verbinden"
+
+msgid "Wait for a live connection"
+msgstr "Warten Sie, bis die Verbindung hergestellt ist"
+
+msgid "Controls hidden"
+msgstr "Steuerung ausgeblendet"
+
+msgid "Waterfall is still running. Click to show controls."
+msgstr "Waterfall läuft weiter. Klicken Sie hier, um die Steuerung einzublenden."
+
+msgid "Diagnostic task terminated"
+msgstr "Diagnose abgebrochen"
+
+msgid "Command for Skydive"
+msgstr "Befehl für Skydive"
+
+msgid "Reading preferences"
+msgstr "Einstellungen werden gelesen"
+
+msgid "Reading account profiles"
+msgstr "Kontoprofile werden gelesen"
+
+msgid "External access unavailable"
+msgstr "Externer Zugriff nicht verfügbar"
+
+msgid "Request failed"
+msgstr "Anfrage fehlgeschlagen"
+
+msgid "External control ended. Submit again when ready."
+msgstr "Externe Steuerung beendet. Senden Sie die Anfrage erneut, sobald Waterfall bereit ist."
+
+msgid "Enter a request of up to 8,192 bytes"
+msgstr "Geben Sie eine Anfrage mit höchstens 8.192 Byte ein"
+
+msgid "Profile not changed"
+msgstr "Profil nicht geändert"
+
+msgid "Diagnostics failed"
+msgstr "Diagnose fehlgeschlagen"
+
+msgid "Could not deliver the confirmation"
+msgstr "Die Bestätigung konnte nicht übermittelt werden"
+
+msgid "Press Esc again to force stop"
+msgstr "Zum sofortigen Beenden erneut Esc drücken"
+
+msgid "Desktop control unavailable"
+msgstr "Desktopsteuerung nicht verfügbar"
+
+msgid "Could not read your account"
+msgstr "Kontodaten konnten nicht gelesen werden"
+
+msgid "Enter the code shown in Waterfall at auth.openai.com/codex/device"
+msgstr "Den in Waterfall angezeigten Code unter auth.openai.com/codex/device eingeben"
+
+msgid "Sign-in failed"
+msgstr "Anmeldung fehlgeschlagen"
+
+msgid "Editing account profiles"
+msgstr "Kontoprofile werden bearbeitet"
+
+msgid "Session instructions are too long"
+msgstr "Die Sitzungsanweisungen sind zu lang"
+
+msgid "Saving external access"
+msgstr "Externer Zugriff wird gespeichert"
+
+msgid "Allow Skydive to Continue?"
+msgstr "Darf Skydive fortfahren?"
+
+msgid "Deny"
+msgstr "Ablehnen"
+
+msgid "Allow"
+msgstr "Erlauben"
+
+msgid "Startup failed"
+msgstr "Start fehlgeschlagen"
+
+msgid "Check your configuration and restart Waterfall"
+msgstr "Prüfen Sie Ihre Konfiguration und starten Sie Waterfall neu"
+
+msgid "Your sign-in is no longer valid"
+msgstr "Ihre Anmeldung ist nicht mehr gültig"
+
+msgid "Sign in again to continue"
+msgstr "Melden Sie sich erneut an, um fortzufahren"
+
+msgid "You’re signed in, but the service denied this request (HTTP 403)."
+msgstr "Sie sind angemeldet, aber der Dienst hat diese Anfrage abgelehnt (HTTP 403)."
+
+msgid "Usage limit reached. Try again later"
+msgstr "Nutzungslimit erreicht. Versuchen Sie es später erneut"
+
+msgid "Skydive is unavailable. Try again later"
+msgstr "Skydive ist nicht verfügbar. Versuchen Sie es später erneut"
+
+msgid "Retry in Waterfall and allow pointer and keyboard access"
+msgstr "In Waterfall erneut versuchen und den Zugriff auf Maus und Tastatur erlauben"
+
+msgid "Open Waterfall to review activity"
+msgstr "Waterfall öffnen, um die Aktivität zu prüfen"
+
+msgid "Open Waterfall to try again"
+msgstr "Waterfall öffnen, um es erneut zu versuchen"
+
+msgid "No Access"
+msgstr "Kein Zugriff"
+
+msgid "Ready"
+msgstr "Bereit"
+
+msgid "Listening Locally"
+msgstr "Hört lokal zu"
+
+msgid "Connecting…"
+msgstr "Verbinde…"
+
+msgid "Sharing"
+msgstr "Freigabe aktiv"
+
+msgid "Sharing · Muted"
+msgstr "Freigabe · Stumm"
+
+msgid "Retry Desktop Access"
+msgstr "Desktop-Zugriff erneut versuchen"
+
+msgid "Connect"
+msgstr "Verbinden"
+
+msgid "Cancel Connection"
+msgstr "Verbindung abbrechen"
+
+msgid "Stop Sharing"
+msgstr "Freigabe beenden"
+
+msgid "Retry desktop access and connect · Requires pointer and keyboard"
+msgstr "Desktopzugriff erneut anfordern und verbinden · Maus und Tastatur erforderlich"
+
+msgid "Connect (Ctrl+Shift+Space) · Shares your screen and enables control"
+msgstr "Verbinden (Strg+Umschalt+Leertaste) · Gibt Ihren Bildschirm und die Steuerung frei"
+
+msgid "Cancel Connection · Force Stop (Esc Esc)"
+msgstr "Verbindung abbrechen · Sofort beenden (Esc Esc)"
+
+msgid "Stop Sharing (Ctrl+Shift+Space) · Force Stop (Esc Esc)"
+msgstr "Freigabe beenden (Strg+Umschalt+Leertaste) · Sofort beenden (Esc Esc)"
+
+msgid "Microphone unavailable · Enable in Preferences and reconnect"
+msgstr "Mikrofon nicht verfügbar · In den Einstellungen aktivieren und erneut verbinden"
+
+msgid "Mute Microphone (Ctrl+M)"
+msgstr "Mikrofon stummschalten (Strg+M)"
+
+msgid "Unmute Microphone (Ctrl+M)"
+msgstr "Mikrofon einschalten (Strg+M)"
+
+msgid "External client connected"
+msgstr "Externe Anwendung verbunden"
+
+msgid "Mute Microphone"
+msgstr "Mikrofon stummschalten"
+
+msgid "Unmute Microphone"
+msgstr "Mikrofon einschalten"
+
+msgid "Microphone"
+msgstr "Mikrofon"
+
+msgid "Preferences (Ctrl+,)"
+msgstr "Einstellungen (Strg+,)"
+
+msgid "Preferences"
+msgstr "Einstellungen"
+
+msgid "Hide Controls (Ctrl+W) · Sharing continues"
+msgstr "Steuerung ausblenden (Strg+W) · Freigabe bleibt aktiv"
+
+msgid "Activity"
+msgstr "Aktivität"
+
+msgid "Run Diagnostics"
+msgstr "Diagnose starten"
+
+msgid "Check desktop services and sign-in without sharing your screen"
+msgstr "Desktop-Dienste und Anmeldung ohne Bildschirmfreigabe prüfen"
+
+msgid "Recent Activity"
+msgstr "Letzte Aktivität"
+
+msgid "Kept in memory. May contain private session details."
+msgstr "Wird im Arbeitsspeicher gehalten. Kann private Sitzungsdaten enthalten."
+
+msgid "No recent activity"
+msgstr "Keine aktuellen Aktivitäten"
+
+msgid "Clear Activity"
+msgstr "Aktivität löschen"
+
+msgid "Diagnostics"
+msgstr "Diagnose"
+
+msgid "Running Diagnostics…"
+msgstr "Diagnose läuft …"
+
+msgid "See Recent Activity for details."
+msgstr "Details finden Sie unter „Letzte Aktivität“."
+
+msgid "Desktop"
+msgstr "Arbeitsumgebung"
+
+msgid "System Tools"
+msgstr "Systemwerkzeuge"
+
+msgid "Wake Words"
+msgstr "Aktivierungswörter"
+
+msgid "Account"
+msgstr "Konto"
+
+msgid "Only a live connection confirms Skydive access."
+msgstr "Erst eine erfolgreiche Verbindung bestätigt den Zugriff auf Skydive."
+
+msgid "Display"
+msgstr "Anzeige"
+
+msgid "Desktop Control"
+msgstr "Desktop-Steuerung"
+
+msgid "Overlay"
+msgstr "Einblendung"
+
+msgid "Desktop Portals"
+msgstr "Desktop-Portale"
+
+msgid "Audio"
+msgstr "Audio"
+
+msgid "Media and Input"
+msgstr "Medien und Eingabe"
+
+msgid "Tools"
+msgstr "Werkzeuge"
+
+msgid "Model Files"
+msgstr "Modelldateien"
+
+msgid "Sign-In"
+msgstr "Anmeldung"
+
+msgid "Suggestion"
+msgstr "Vorschlag"
+
+msgid "HTTP Client"
+msgstr "HTTP-Client"
+
+msgid "Usage"
+msgstr "Nutzung"
+
+msgid "Skydive Availability"
+msgstr "Verfügbarkeit von Skydive"
+
+msgid "Error"
+msgstr "Fehler"
+
+msgid "Warning"
+msgstr "Warnung"
+
+msgid "Full Report"
+msgstr "Vollständiger Bericht"
+
+msgid "Agent"
+msgstr "Agent"
+
+msgid "Instructions"
+msgstr "Anweisungen"
+
+msgid "For the current or next session"
+msgstr "Für die aktuelle oder nächste Sitzung"
+
+msgid "For every new session"
+msgstr "Für jede neue Sitzung"
+
+msgid "Clear Session Instructions on Disconnect"
+msgstr "Sitzungsanweisungen beim Trennen löschen"
+
+msgid "Responses"
+msgstr "Antworten"
+
+msgid "Reasoning Effort"
+msgstr "Denkaufwand"
+
+msgid "None"
+msgstr "Keiner"
+
+msgid "Minimal"
+msgstr "Minimal"
+
+msgid "Low"
+msgstr "Gering"
+
+msgid "Medium"
+msgstr "Mittel"
+
+msgid "High"
+msgstr "Hoch"
+
+msgid "External Access"
+msgstr "Externer Zugriff"
+
+msgid "Choose what other apps can access. Force Stop turns off control."
+msgstr "Legen Sie fest, worauf andere Anwendungen zugreifen dürfen. Ein erzwungener Stopp deaktiviert die Steuerung."
+
+msgid "Session Instructions"
+msgstr "Sitzungsanweisungen"
+
+msgid "Default Instructions"
+msgstr "Standardanweisungen"
+
+msgid "Apply"
+msgstr "Anwenden"
+
+msgid "While sharing, applying instructions sends a message to Skydive."
+msgstr "Während der Freigabe werden die Anweisungen beim Anwenden an Skydive gesendet."
+
+msgid "Save"
+msgstr "Speichern"
+
+msgid "These instructions apply when you start a new session."
+msgstr "Diese Anweisungen gelten für neue Sitzungen."
+
+msgid "Session Audio"
+msgstr "Sitzungsaudio"
+
+msgid "Reconnect to use a microphone if you started without one."
+msgstr "War beim Start kein Mikrofon aktiv, ist zum Aktivieren eine neue Verbindung nötig."
+
+msgid "Microphone on Connect"
+msgstr "Mikrofon beim Verbinden einschalten"
+
+msgid "Share System Audio"
+msgstr "Systemaudio teilen"
+
+msgid "Play Agent Audio"
+msgstr "Audio des Agenten wiedergeben"
+
+msgid "Play Chimes"
+msgstr "Signaltöne abspielen"
+
+msgid "A wake model is required. Run Diagnostics to see which files are missing."
+msgstr "Ein Aktivierungsmodell ist erforderlich. Die Diagnose zeigt, welche Dateien fehlen."
+
+msgid "Local listening uses the microphone in standby even when session audio is muted. Separate phrases with commas."
+msgstr "Die lokale Erkennung verwendet im Bereitschaftsmodus das Mikrofon, auch wenn die Sitzung stummgeschaltet ist. Trennen Sie Ausdrücke durch Kommas."
+
+msgid "Listen Locally"
+msgstr "Lokal zuhören"
+
+msgid "Start Phrases"
+msgstr "Ausdrücke zum Starten"
+
+msgid "Stop Phrases"
+msgstr "Ausdrücke zum Beenden"
+
+msgid "Detection Threshold"
+msgstr "Erkennungsschwelle"
+
+msgid "Some audio devices could not be listed. See Activity for details."
+msgstr "Einige Audiogeräte konnten nicht aufgelistet werden. Details unter „Aktivität“."
+
+msgid "Speaker"
+msgstr "Lautsprecher"
+
+msgid "System Default"
+msgstr "Systemstandard"
+
+#, rust-format
+msgid "{id} (unavailable)"
+msgstr "{id} (nicht verfügbar)"
+
+msgid "General"
+msgstr "Allgemein"
+
+msgid "Appearance"
+msgstr "Erscheinungsbild"
+
+msgid "Style"
+msgstr "Stil"
+
+msgid "System"
+msgstr "System"
+
+msgid "Light"
+msgstr "Hell"
+
+msgid "Dark"
+msgstr "Dunkel"
+
+msgid "Skydive can see and control your desktop while connected. Changes take effect when you reconnect."
+msgstr "Während der Verbindung kann Skydive Ihren Bildschirm sehen und Ihren Rechner steuern. Änderungen gelten ab der nächsten Verbindung."
+
+msgid "Connect on Launch"
+msgstr "Beim Start verbinden"
+
+msgid "Overlay Ink"
+msgstr "Bildschirmmarkierungen"
+
+msgid "Animate Replies"
+msgstr "Antworten animieren"
+
+msgid "Monitor (focused, all, or output name)"
+msgstr "Bildschirm (focused, all oder Ausgabename)"
+
+msgid "Frames per Second (up to 30)"
+msgstr "Bilder pro Sekunde (bis zu 30)"
+
+msgid "Timeout in Seconds (blank for none)"
+msgstr "Zeitlimit in Sekunden (leer für unbegrenzt)"
+
+msgid "Portal Input"
+msgstr "Portaleingabe"
+
+msgid "Automatic"
+msgstr "Automatisch"
+
+msgid "Command Editor"
+msgstr "Befehlseingabe"
+
+msgid "Press Enter to send. Shift+Enter adds a new line."
+msgstr "Mit Eingabe senden. Umschalt+Eingabe fügt eine neue Zeile ein."
+
+msgid "Editor Position"
+msgstr "Position des Eingabefelds"
+
+msgid "Bottom Right"
+msgstr "Unten rechts"
+
+msgid "Bottom Left"
+msgstr "Unten links"
+
+msgid "Top Right"
+msgstr "Oben rechts"
+
+msgid "Top Left"
+msgstr "Oben links"
+
+msgid "Global Command Shortcut"
+msgstr "Globales Tastenkürzel für Befehle"
+
+msgid "Disabled"
+msgstr "Deaktiviert"
+
+msgid "Open Command Editor"
+msgstr "Befehlseingabe öffnen"
+
+msgid "Keyboard Shortcuts"
+msgstr "Tastenkürzel"
+
+msgid "Live Ink"
+msgstr "Live-Markierungen"
+
+msgid "Available while sharing with Overlay Ink enabled."
+msgstr "Bei aktiver Freigabe mit eingeschalteten Markierungen verfügbar."
+
+msgid "Clear Overlay"
+msgstr "Einblendung leeren"
+
+msgid "Quit Waterfall"
+msgstr "Waterfall beenden"
+
+msgid "Global shortcuts require the Waterfall GNOME Shell extension."
+msgstr "Globale Tastenkürzel erfordern die GNOME-Shell-Erweiterung von Waterfall."
+
+msgid "Type a Command"
+msgstr "Befehl eingeben"
+
+msgid "Connect or Stop"
+msgstr "Verbinden oder beenden"
+
+msgid "Mute or Unmute"
+msgstr "Stummschaltung umschalten"
+
+msgid "Show Controls"
+msgstr "Steuerung einblenden"
+
+msgid "Force Stop"
+msgstr "Sofort beenden"
+
+msgid "Dismiss"
+msgstr "Ausblenden"
+
+msgid "Quit"
+msgstr "Beenden"
+
+#, rust-format
+msgid "{local}  ·  Global {global}"
+msgstr "{local}  ·  Global {global}"
+
+msgid "Saving preferences"
+msgstr "Einstellungen werden gespeichert"
+
+msgid "Audio Devices"
+msgstr "Audiogeräte"
+
+msgid "Sign Out of Waterfall"
+msgstr "Bei Waterfall abmelden"
+
+msgid "Allow Observation"
+msgstr "Beobachtung erlauben"
+
+msgid "Allow Screenshots"
+msgstr "Bildschirmfotos erlauben"
+
+msgid "Allow Control"
+msgstr "Steuerung erlauben"
+
+msgid "Hide Ink"
+msgstr "Zeichnungen ausblenden"
+
+msgid "Cannot list audio devices"
+msgstr "Audiogeräte konnten nicht aufgelistet werden"
+
+msgid "Cannot list audio devices. Check your sound service and reopen Audio."
+msgstr "Audiogeräte konnten nicht aufgelistet werden. Prüfen Sie den Audiodienst und öffnen Sie „Audio“ erneut."
+
+msgid "Saved"
+msgstr "Gespeichert"
+
+msgid "Preferences not saved"
+msgstr "Einstellungen nicht gespeichert"
+
+msgid "Looking for audio devices…"
+msgstr "Audiogeräte werden gesucht …"
+
+msgid "Show Ink"
+msgstr "Zeichnungen einblenden"
+
+msgid "Sign In with ChatGPT…"
+msgstr "Mit ChatGPT anmelden …"
+
+msgid "Profiles"
+msgstr "Profile"
+
+msgid "Default can use your Codex sign-in. Adding a profile switches to it and requires a separate sign-in."
+msgstr "Das Standardprofil kann Ihre Codex-Anmeldung verwenden. Neue Profile werden sofort aktiviert und erfordern eine eigene Anmeldung."
+
+msgid "Default"
+msgstr "Standard"
+
+msgid "Active Profile"
+msgstr "Aktives Profil"
+
+msgid "New Profile Name"
+msgstr "Neuer Profilname"
+
+msgid "Remove Profile…"
+msgstr "Profil entfernen …"
+
+msgid "Remove This Profile?"
+msgstr "Dieses Profil entfernen?"
+
+msgid "This deletes its saved Waterfall sign-in on this device."
+msgstr "Die gespeicherte Waterfall-Anmeldung für dieses Profil wird auf diesem Gerät gelöscht."
+
+msgid "Remove"
+msgstr "Entfernen"
+
+msgid "Opening protocol trace"
+msgstr "Protokolldatei wird geöffnet"
+
+msgid "Install pacat or turn off audio in Preferences"
+msgstr "pacat installieren oder Audio in den Einstellungen deaktivieren"
+
+msgid "Opening desktop capture and input"
+msgstr "Bildschirmaufnahme und Eingabe werden gestartet"
+
+msgid "Running Skydive"
+msgstr "Skydive wird ausgeführt"
+
+msgid "Session task terminated"
+msgstr "Sitzungsprozess abgebrochen"
+
+msgid "Wait for the session to be ready"
+msgstr "Warten Sie, bis die Sitzung bereit ist"
+
+msgid "Could not queue the command"
+msgstr "Der Befehl konnte nicht in die Warteschlange aufgenommen werden"
+
+msgid "Sign in and wait for the previous session to finish"
+msgstr "Melden Sie sich an und warten Sie, bis die vorherige Sitzung beendet ist"
+
+msgid "Connect first"
+msgstr "Bitte zuerst verbinden"
+
+msgid "Could not reset task history. Check the state directory."
+msgstr "Der Aufgabenverlauf konnte nicht zurückgesetzt werden. Prüfen Sie das Zustandsverzeichnis."
+
+msgid "Task history could not be restored. Start a new session."
+msgstr "Aufgabenverlauf konnte nicht wiederhergestellt werden. Starten Sie eine neue Sitzung."
+
+msgid "Session failed"
+msgstr "Sitzung fehlgeschlagen"
+
+msgid "Session error"
+msgstr "Sitzungsfehler"
+
+msgid "Session warning"
+msgstr "Sitzungswarnung"
+
+msgid "Reply in Activity"
+msgstr "Antwort unter „Aktivität“"
+
+msgid "Ink cleared"
+msgstr "Zeichnungen gelöscht"
+
+msgid "Sign in with ChatGPT first"
+msgstr "Melden Sie sich zuerst mit ChatGPT an"
+
+msgid "Wait for the session to finish"
+msgstr "Warten Sie, bis die Sitzung beendet ist"
+
+msgid "Wake detection unavailable"
+msgstr "Aktivierungsworterkennung nicht verfügbar"
+
+msgid "Wake listener stopped"
+msgstr "Erkennung des Aktivierungsworts beendet"

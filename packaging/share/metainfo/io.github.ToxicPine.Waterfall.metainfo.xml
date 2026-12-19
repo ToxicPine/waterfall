@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.ToxicPine.Waterfall</id>
+  <name>Waterfall</name>
+  <summary>Unofficial desktop client for OpenAI Skydive</summary>
+  <summary xml:lang="de">Inoffizieller Desktop-Client für OpenAI Skydive</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.toxicpine">
+    <name>ToxicPine</name>
+  </developer>
+  <description>
+    <p>
+      Share your screen with Skydive and ask it to work alongside you.
+      Speak or type a request, follow annotations on the screen, and
+      stop sharing at any time. Skydive can click, type and make edits.
+    </p>
+    <p>
+      Waterfall requires a ChatGPT account with Skydive access and permission
+      to control the pointer and keyboard. On GNOME Wayland, install the
+      Waterfall Shell extension for floating controls and global shortcuts.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.ToxicPine.Waterfall.desktop</launchable>
+  <provides>
+    <binary>waterfall</binary>
+  </provides>
+  <recommends>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>voice</control>
+  </recommends>
+  <url type="homepage">https://github.com/ToxicPine/waterfall</url>
+  <url type="bugtracker">https://github.com/ToxicPine/waterfall/issues</url>
+  <categories>
+    <category>Utility</category>
+  </categories>
+</component>
